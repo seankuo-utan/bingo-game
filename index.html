@@ -456,10 +456,15 @@
 
         // 初始化全域環境變數
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'bingo-party-default';
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-        const auth = getAuth(app);
+ const firebaseConfig = {
+  apiKey: "AIzaSyBoiSXbIVte2PaQWHUb37qNq9IvgHZHg-k",
+  authDomain: "my-bingo-game-c37f3.firebaseapp.com",
+  projectId: "my-bingo-game-c37f3",
+  storageBucket: "my-bingo-game-c37f3.firebasestorage.app",
+  messagingSenderId: "1060857955427",
+  appId: "1:1060857955427:web:573d8b2ea196ea4efda456",
+  measurementId: "G-CG17VN2NVJ"
+};
 
         // 應用狀態
         let currentUser = null;
