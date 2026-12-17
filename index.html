@@ -644,8 +644,7 @@
 
                 // 若為同一位主持人從「加入遊戲」輸入房號，直接導回控盤
                 if (rData.hostUid === currentUser.uid) {
-                    const enterAsHost = confirm("偵測到您是這個房間的主持人！
-按「確定」回到主持人控盤介面，按「取消」以玩家身分加入。");
+                    const enterAsHost = confirm("偵測到您是這個房間的主持人！\n按「確定」回到主持人控盤介面，按「取消」以玩家身分加入。");
                     if (enterAsHost) {
                         currentRoomCode = code;
                         currentRole = 'host';
