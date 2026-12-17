@@ -133,6 +133,9 @@
                         <button onclick="handleJoinRoom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-lg shadow-lg shadow-emerald-500/30 active:scale-95 transition">
                             立即加入派對 <i class="fa-solid fa-arrow-right ml-1"></i>
                         </button>
+                        <button onclick="handleRejoinHost()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-300 text-sm font-bold transition">
+                            <i class="fa-solid fa-crown mr-1.5"></i>我是主持人，輸入房號回到控盤
+                        </button>
                     </div>
                 </div>
 
@@ -598,6 +601,34 @@
             }
         };
 
+        window.handleRejoinHost = async () => {
+            if (!currentUser) return;
+            const code = document.getElementById('join-code').value.trim();
+            if (!/^\d{4}$/.test(code)) return showToast("請先在上方輸入 4 位數房間代碼", "warn");
+
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+            try {
+                const snap = await getDoc(roomRef);
+                if (!snap.exists()) return showToast("找不到這個房間代碼，請確認是否正確", "error");
+                const rData = snap.data();
+
+                if (rData.hostUid !== currentUser.uid) {
+                    return showToast("這不是您建立的房間，無法以主持人身分進入", "error");
+                }
+
+                currentRoomCode = code;
+                currentRole = 'host';
+                localStorage.setItem('bingo_roomCode', code);
+                localStorage.setItem('bingo_role', 'host');
+                subscribeRoom(code);
+                switchView('host');
+                showToast(`已重新回到房間 ${code} 控盤！`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast("返回控盤失敗，請重試", "error");
+            }
+        };
+
         window.handleJoinRoom = async () => {
             if (!currentUser) return;
             const code = document.getElementById('join-code').value.trim();
@@ -610,6 +641,22 @@
                 const snap = await getDoc(roomRef);
                 if (!snap.exists()) return showToast("找不到這個房間代碼，請確認是否正確", "error");
                 const rData = snap.data();
+
+                // 若為同一位主持人從「加入遊戲」輸入房號，直接導回控盤
+                if (rData.hostUid === currentUser.uid) {
+                    const enterAsHost = confirm("偵測到您是這個房間的主持人！
+按「確定」回到主持人控盤介面，按「取消」以玩家身分加入。");
+                    if (enterAsHost) {
+                        currentRoomCode = code;
+                        currentRole = 'host';
+                        localStorage.setItem('bingo_roomCode', code);
+                        localStorage.setItem('bingo_role', 'host');
+                        subscribeRoom(code);
+                        switchView('host');
+                        showToast(`已重新回到房間 ${code} 控盤！`, 'success');
+                        return;
+                    }
+                }
 
                 const pid = currentUser.uid || generateId();
                 const playerRef = doc(db, 'artifacts', appId, 'public', 'data', `room_${code}_players`, pid);
@@ -1023,6 +1070,11 @@
         }
 
         window.confirmLeaveRoom = () => {
+            const msg = currentRole === 'host'
+                ? '確定要離開主持人控盤畫面嗎？（之後仍可透過原本的 4 位數房號返回控盤）'
+                : '確定要離開目前的房間嗎？（之後仍可用同一支手機輸入房號恢復盤面）';
+            if (!confirm(msg)) return;
+
             localStorage.removeItem('bingo_roomCode');
             localStorage.removeItem('bingo_role');
             localStorage.removeItem('bingo_playerId');
