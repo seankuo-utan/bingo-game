@@ -80,6 +80,13 @@
             border-color: #6ee7b7;
             box-shadow: 0 0 16px rgba(16, 185, 129, 0.65);
         }
+        .bingo-cell.sealed {
+            background: rgba(15, 23, 42, 0.85);
+            color: #64748b;
+            border-color: rgba(244, 63, 94, 0.55);
+            text-decoration: line-through;
+            cursor: not-allowed;
+        }
         .bingo-ball {
             background: radial-gradient(circle at 30% 30%, #ffffff 0%, #fef08a 25%, #f59e0b 75%, #b45309 100%);
             box-shadow: 0 10px 30px rgba(245, 158, 11, 0.45), inset 0 -6px 12px rgba(0,0,0,0.25);
@@ -237,12 +244,20 @@
                             <i class="fa-solid fa-dice"></i> 隨機抽號開獎
                         </button>
                         <div class="text-xs text-slate-300 mt-2" id="host-remaining-text">剩餘號碼：-- 顆</div>
-                        <div class="w-full mt-5 pt-4 border-t border-white/10">
+                        <div class="w-full mt-5 pt-4 border-t border-white/10 space-y-2.5">
                             <div class="flex gap-2">
                                 <input id="host-manual-num" type="number" min="1" placeholder="手動輸入號碼..."
                                     class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900/60 border border-white/15 text-white font-bold focus:outline-none focus:border-amber-400">
                                 <button onclick="handleDrawManual()" class="px-5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-bold text-sm transition">確認開出</button>
                             </div>
+                            <div class="flex gap-2">
+                                <input id="host-seal-num" type="number" min="1" placeholder="指定封印號碼（禁語）..."
+                                    class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900/60 border border-rose-500/40 text-rose-200 font-bold placeholder:text-slate-500 focus:outline-none focus:border-rose-400">
+                                <button onclick="handleSealNumber()" class="px-4 py-2.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-sm transition flex items-center gap-1.5 shrink-0">
+                                    <i class="fa-solid fa-ban"></i> 永久封印
+                                </button>
+                            </div>
+                            <div id="host-sealed-list" class="hidden flex flex-wrap items-center gap-1.5 pt-1 text-left"></div>
                         </div>
                     </div>
 
@@ -368,6 +383,10 @@
                     <div class="glass rounded-3xl p-6">
                         <h3 class="text-lg font-bold text-amber-300 mb-3">歷史開獎號碼牆</h3>
                         <div id="aud-history-list" class="flex flex-wrap gap-2.5 max-h-48 overflow-y-auto"></div>
+                        <div id="aud-sealed-wrap" class="hidden mt-4 pt-3 border-t border-white/10">
+                            <div class="text-sm font-bold text-rose-400 mb-2"><i class="fa-solid fa-ban mr-1.5"></i>已封印號碼（禁語）</div>
+                            <div id="aud-sealed-list" class="flex flex-wrap gap-2"></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -504,6 +523,12 @@
                 playTone(740, 'triangle', 0.12, 0.15, 0);
                 playTone(987.77, 'triangle', 0.22, 0.16, 0.14);
             },
+            // 號碼封印音效（戲劇性低沉下降音）
+            seal() {
+                playTone(320, 'sawtooth', 0.18, 0.16, 0);
+                playTone(220, 'sawtooth', 0.25, 0.16, 0.12);
+                playTone(140, 'triangle', 0.45, 0.2, 0.26);
+            },
             // 賓果慶祝音效（勝利和弦）
             bingo() {
                 const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
@@ -564,6 +589,7 @@
         let hasCelebrated = false;
         let hasPlayedTenpaiSound = false;
         let lastSeenDrawnCount = null;
+        let lastSeenSealedCount = null;
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
@@ -731,12 +757,14 @@
                     settings: { gridSize, winLines, maxPlayers, markMode, maxNum },
                     pool,
                     drawnHistory: [],
+                    sealedNumbers: [],
                     lastDrawn: null,
                     createdAt: Date.now()
                 });
                 currentRoomCode = roomCode;
                 currentRole = 'host';
                 lastSeenDrawnCount = 0;
+                lastSeenSealedCount = 0;
                 localStorage.setItem('bingo_roomCode', roomCode);
                 localStorage.setItem('bingo_role', 'host');
                 subscribeRoom(roomCode);
@@ -766,6 +794,7 @@
                 currentRoomCode = code;
                 currentRole = 'host';
                 lastSeenDrawnCount = rData.drawnHistory?.length || 0;
+                lastSeenSealedCount = rData.sealedNumbers?.length || 0;
                 localStorage.setItem('bingo_roomCode', code);
                 localStorage.setItem('bingo_role', 'host');
                 subscribeRoom(code);
@@ -840,6 +869,7 @@
                 hasCelebrated = false;
                 hasPlayedTenpaiSound = false;
                 lastSeenDrawnCount = rData.drawnHistory?.length || 0;
+                lastSeenSealedCount = rData.sealedNumbers?.length || 0;
                 localStorage.setItem('bingo_roomCode', code);
                 localStorage.setItem('bingo_role', 'player');
                 localStorage.setItem('bingo_playerId', pid);
@@ -864,10 +894,17 @@
                 const newCount = newData.drawnHistory ? newData.drawnHistory.length : 0;
 
                 // 偵測新開出號碼時播放音效（避免第一次載入誤播）
+                const newSealedCount = newData.sealedNumbers ? newData.sealedNumbers.length : 0;
                 if (lastSeenDrawnCount !== null && newCount > lastSeenDrawnCount) {
                     SoundFX.drawReveal();
                 }
+                if (lastSeenSealedCount !== null && newSealedCount > lastSeenSealedCount) {
+                    SoundFX.seal();
+                    const newestSealed = newData.sealedNumbers[0];
+                    showToast(`🚫 號碼 ${newestSealed} 已被永久封印！全場禁劃！`, 'error');
+                }
                 lastSeenDrawnCount = newCount;
+                lastSeenSealedCount = newSealedCount;
 
                 roomData = newData;
                 renderHostUI();
@@ -956,6 +993,54 @@
             await commitDrawnNumber(num);
         };
 
+        window.handleSealNumber = async () => {
+            const input = document.getElementById('host-seal-num');
+            const num = parseInt(input.value);
+            if (!roomData) return;
+            if (isNaN(num) || num < 1 || num > roomData.settings.maxNum) {
+                return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, "warn");
+            }
+            const sealed = roomData.sealedNumbers || [];
+            if (sealed.includes(num)) {
+                return showToast(`號碼 ${num} 已經被封印囉！`, "warn");
+            }
+            const newSealed = [num, ...sealed];
+            const newPool = (roomData.pool || []).filter(n => n !== num);
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, {
+                    sealedNumbers: newSealed,
+                    pool: newPool
+                });
+                input.value = '';
+            } catch (e) {
+                console.error(e);
+                showToast("封印號碼失敗", "error");
+            }
+        };
+
+        window.handleUnsealNumber = async (num) => {
+            if (!roomData || !currentRoomCode) return;
+            if (!confirm(`確定要解除號碼 ${num} 的封印嗎？`)) return;
+            const sealed = roomData.sealedNumbers || [];
+            const newSealed = sealed.filter(n => n !== num);
+            const drawn = roomData.drawnHistory || [];
+            const newPool = (!drawn.includes(num) && !(roomData.pool || []).includes(num))
+                ? [...(roomData.pool || []), num]
+                : (roomData.pool || []);
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, {
+                    sealedNumbers: newSealed,
+                    pool: newPool
+                });
+                showToast(`已解除號碼 ${num} 的封印`, 'success');
+            } catch (e) {
+                console.error(e);
+                showToast("解除封印失敗", "error");
+            }
+        };
+
         async function commitDrawnNumber(num) {
             const newPool = roomData.pool.filter(n => n !== num);
             const newHistory = [num, ...roomData.drawnHistory];
@@ -985,8 +1070,14 @@
             const marked = JSON.parse(p.marked);
             let changed = false;
 
+            const sealed = roomData.sealedNumbers || [];
             board.forEach((num, idx) => {
-                if (roomData.drawnHistory.includes(num) && marked[idx] === 0) {
+                if (sealed.includes(num)) {
+                    if (marked[idx] === 1) {
+                        marked[idx] = 0;
+                        changed = true;
+                    }
+                } else if (roomData.drawnHistory.includes(num) && marked[idx] === 0) {
                     marked[idx] = 1;
                     changed = true;
                 }
@@ -1006,6 +1097,11 @@
             const board = JSON.parse(p.board);
             const marked = JSON.parse(p.marked);
             const cellNum = board[idx];
+            const sealed = roomData.sealedNumbers || [];
+
+            if (sealed.includes(cellNum)) {
+                return showToast(`🚫 號碼 ${cellNum} 已被永久封印，不能劃記！`, 'error');
+            }
 
             if (!roomData.drawnHistory.includes(cellNum)) {
                 return showToast(`號碼 ${cellNum} 還沒開出來喔！`, 'warn');
@@ -1060,6 +1156,19 @@
             document.getElementById('host-current-ball').textContent = roomData.lastDrawn ?? '--';
             document.getElementById('host-remaining-text').textContent = `剩餘號碼：${roomData.pool.length} 顆`;
             document.getElementById('host-drawn-count').textContent = `${roomData.drawnHistory.length} 顆`;
+
+            const sealed = roomData.sealedNumbers || [];
+            const hostSealedEl = document.getElementById('host-sealed-list');
+            if (hostSealedEl) {
+                if (sealed.length === 0) {
+                    hostSealedEl.classList.add('hidden');
+                } else {
+                    hostSealedEl.classList.remove('hidden');
+                    hostSealedEl.innerHTML = `<span class="text-xs font-bold text-rose-400 mr-1">已封印：</span>` + sealed.map(n =>
+                        `<button onclick="handleUnsealNumber(${n})" title="點擊解除封印" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/60 text-rose-200 text-xs font-black flex items-center gap-1 hover:bg-rose-500/40 transition"><i class="fa-solid fa-ban text-[10px]"></i>${n}</button>`
+                    ).join('');
+                }
+            }
 
             const histEl = document.getElementById('host-history-list');
             if (roomData.drawnHistory.length === 0) {
@@ -1197,10 +1306,12 @@
             boardEl.innerHTML = board.map((num, idx) => {
                 const isMarked = marked[idx] === 1;
                 const inLine = evalRes.inLineCells.has(idx);
-                const isHint = roomData.settings.markMode === 'manual' && !isMarked && roomData.drawnHistory.includes(num);
+                const isSealed = (roomData.sealedNumbers || []).includes(num);
+                const isHint = !isSealed && roomData.settings.markMode === 'manual' && !isMarked && roomData.drawnHistory.includes(num);
                 return `
-                    <button onclick="handleCellClick(${idx})" class="bingo-cell rounded-2xl flex items-center justify-center font-black ${g === 5 ? 'text-xl' : g === 4 ? 'text-2xl' : 'text-3xl'} border-2 ${inLine ? 'in-line' : isMarked ? 'marked' : isHint ? 'bg-amber-400/20 border-amber-300 text-amber-200 animate-hint' : 'bg-white/10 border-white/15 text-white hover:bg-white/15'}">
-                        ${num}
+                    <button onclick="handleCellClick(${idx})" class="bingo-cell rounded-2xl flex flex-col items-center justify-center font-black ${g === 5 ? 'text-xl' : g === 4 ? 'text-2xl' : 'text-3xl'} border-2 ${isSealed ? 'sealed' : inLine ? 'in-line' : isMarked ? 'marked' : isHint ? 'bg-amber-400/20 border-amber-300 text-amber-200 animate-hint' : 'bg-white/10 border-white/15 text-white hover:bg-white/15'}">
+                        <span>${num}</span>
+                        ${isSealed ? '<i class="fa-solid fa-ban text-rose-400 text-[11px] -mt-0.5"></i>' : ''}
                     </button>
                 `;
             }).join('');
@@ -1235,6 +1346,20 @@
             document.getElementById('aud-history-list').innerHTML = roomData.drawnHistory.map((n, i) =>
                 `<div class="w-12 h-12 rounded-full flex items-center justify-center font-black text-lg ${i === 0 ? 'bg-amber-400 text-slate-900 scale-110' : 'bg-white/15 text-white'}">${n}</div>`
             ).join('');
+
+            const audSealed = roomData.sealedNumbers || [];
+            const audSealedWrap = document.getElementById('aud-sealed-wrap');
+            const audSealedList = document.getElementById('aud-sealed-list');
+            if (audSealedWrap && audSealedList) {
+                if (audSealed.length === 0) {
+                    audSealedWrap.classList.add('hidden');
+                } else {
+                    audSealedWrap.classList.remove('hidden');
+                    audSealedList.innerHTML = audSealed.map(n =>
+                        `<div class="px-3 py-1.5 rounded-full bg-rose-500/25 border border-rose-400/70 text-rose-200 font-black text-base flex items-center gap-1.5"><i class="fa-solid fa-ban text-rose-400 text-xs"></i>${n}</div>`
+                    ).join('');
+                }
+            }
         }
 
         window.openQrModal = () => {
@@ -1284,6 +1409,7 @@
             roomData = null;
             playersMap = {};
             lastSeenDrawnCount = null;
+            lastSeenSealedCount = null;
             hasPlayedTenpaiSound = false;
             hasCelebrated = false;
             switchView('home');
