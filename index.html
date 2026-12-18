@@ -605,7 +605,8 @@
             return pool.slice(0, totalCells);
         }
 
-        function evaluateBoard(board, markedArr, gridSize, targetLines) {
+        function evaluateBoard(board, markedArr, gridSize, targetLines, sealedNumbers = []) {
+            const sealedSet = new Set(sealedNumbers || []);
             const lines = [];
             for (let r = 0; r < gridSize; r++) {
                 const indices = [];
@@ -625,6 +626,10 @@
             let nearCompleteCount = 0;
 
             for (const line of lines) {
+                // 若該條線包含任何被封印的數字，整條線視為無效，無法連線也不能算聽牌
+                if (line.some(idx => sealedSet.has(board[idx]))) {
+                    continue;
+                }
                 const markedInLine = line.filter(idx => markedArr[idx] === 1).length;
                 if (markedInLine === gridSize) {
                     completedLines++;
@@ -849,7 +854,7 @@
                             if (rData.drawnHistory.includes(num)) marked[idx] = 1;
                         });
                     }
-                    const evalRes = evaluateBoard(board, marked, rData.settings.gridSize, rData.settings.winLines);
+                    const evalRes = evaluateBoard(board, marked, rData.settings.gridSize, rData.settings.winLines, rData.sealedNumbers || []);
                     await setDoc(playerRef, {
                         playerId: pid,
                         nickname,
@@ -1115,7 +1120,7 @@
         };
 
         async function updatePlayerProgress(board, marked) {
-            const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines);
+            const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines, roomData.sealedNumbers || []);
             const p = playersMap[currentPlayerId];
             const playerRef = doc(db, 'artifacts', appId, 'public', 'data', `room_${currentRoomCode}_players`, currentPlayerId);
             try {
@@ -1238,7 +1243,7 @@
             const board = JSON.parse(p.board);
             const marked = JSON.parse(p.marked);
             const g = roomData.settings.gridSize;
-            const evalRes = evaluateBoard(board, marked, g, roomData.settings.winLines);
+            const evalRes = evaluateBoard(board, marked, g, roomData.settings.winLines, roomData.sealedNumbers || []);
 
             document.getElementById('detail-player-name').textContent = p.nickname;
             document.getElementById('detail-player-stats').textContent = `連線數：${evalRes.completedLines} / ${roomData.settings.winLines} ${p.isBingo ? '（已賓果！）' : p.isTenpai ? '（聽牌中）' : ''}`;
@@ -1260,7 +1265,7 @@
             const board = JSON.parse(p.board);
             const marked = JSON.parse(p.marked);
             const g = roomData.settings.gridSize;
-            const evalRes = evaluateBoard(board, marked, g, roomData.settings.winLines);
+            const evalRes = evaluateBoard(board, marked, g, roomData.settings.winLines, roomData.sealedNumbers || []);
 
             document.getElementById('player-room-code-badge').textContent = `房號 ${roomData.roomCode}`;
             document.getElementById('player-mode-badge').textContent = roomData.settings.markMode === 'auto' ? '自動標記' : '手動標記';
