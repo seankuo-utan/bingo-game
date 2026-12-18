@@ -698,11 +698,30 @@
             const winLines = parseInt(document.getElementById('host-win-lines').value);
             const maxPlayers = parseInt(document.getElementById('host-max-players').value);
             const markMode = document.getElementById('host-mark-mode').value;
-            const roomCode = generateRoomCode();
+            let roomCode = null;
+            let roomRef = null;
+            try {
+                // 自動檢查防撞號（最多嘗試 20 次）
+                for (let attempt = 0; attempt < 20; attempt++) {
+                    const candidate = generateRoomCode();
+                    const candidateRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', candidate);
+                    const existingSnap = await getDoc(candidateRef);
+                    if (!existingSnap.exists()) {
+                        roomCode = candidate;
+                        roomRef = candidateRef;
+                        break;
+                    }
+                }
+                if (!roomCode) {
+                    return showToast("目前可用房號已滿，請先清理舊房間資料後再試", "error");
+                }
+            } catch (err) {
+                console.error(err);
+                return showToast("檢查房號時發生錯誤，請稍後再試", "error");
+            }
+
             const maxNum = gridSize * gridSize * 2;
             const pool = Array.from({ length: maxNum }, (_, i) => i + 1);
-
-            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', roomCode);
             try {
                 await setDoc(roomRef, {
                     roomCode,
