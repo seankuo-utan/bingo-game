@@ -90,6 +90,11 @@
     <div id="emoji-layer"></div>
     <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
 
+    <!-- 全域右上角靜音開關 -->
+    <button id="btn-mute-toggle" onclick="toggleMute()" class="fixed top-3 right-3 z-[90] w-10 h-10 rounded-full glass-strong flex items-center justify-center text-amber-300 hover:bg-white/20 active:scale-95 transition shadow-lg" title="開啟/關閉音效">
+        <i id="mute-icon" class="fa-solid fa-volume-high"></i>
+    </button>
+
     <div id="app" class="min-h-screen flex flex-col">
         <!-- 載入中畫面 -->
         <div id="view-loading" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
@@ -134,7 +139,7 @@
                             立即加入派對 <i class="fa-solid fa-arrow-right ml-1"></i>
                         </button>
                         <button onclick="handleRejoinHost()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-300 text-sm font-bold transition">
-                            <i class="fa-solid fa-crown mr-1.5"></i>Host Panel
+                            <i class="fa-solid fa-crown mr-1.5"></i>我是主持人，輸入房號回到控盤
                         </button>
                     </div>
                 </div>
@@ -190,7 +195,7 @@
 
         <!-- 2. 主持人控盤介面 -->
         <div id="view-host" class="hidden flex-1 flex flex-col max-w-6xl w-full mx-auto p-3 sm:p-5 gap-4">
-            <header class="glass rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <header class="glass rounded-2xl p-4 pr-14 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <button onclick="confirmLeaveRoom()" class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition" title="返回首頁">
                         <i class="fa-solid fa-chevron-left"></i>
@@ -271,7 +276,7 @@
 
         <!-- 3. 玩家單手遊玩介面 -->
         <div id="view-player" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto p-3 pb-24">
-            <header class="glass rounded-2xl p-3 flex items-center justify-between gap-2 mb-3">
+            <header class="glass rounded-2xl p-3 pr-14 flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2.5">
                     <button onclick="confirmLeaveRoom()" class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-sm">
                         <i class="fa-solid fa-right-from-bracket"></i>
@@ -322,7 +327,7 @@
 
         <!-- 4. 大螢幕投屏模式 -->
         <div id="view-audience" class="hidden flex-1 flex flex-col p-6 max-w-7xl w-full mx-auto">
-            <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center justify-between mb-6 pr-12">
                 <div class="flex items-center gap-4">
                     <button onclick="switchView('host')" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-bold transition">
                         <i class="fa-solid fa-arrow-left mr-2"></i>返回控盤
@@ -426,6 +431,122 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
 
+        // =========================================
+        // 🔊 免音檔合成音效引擎 (Web Audio API)
+        // =========================================
+        let audioCtx = null;
+        let isMuted = localStorage.getItem('bingo_muted') === '1';
+
+        function ensureAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (AudioContextClass) audioCtx = new AudioContextClass();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+        }
+
+        function playTone(freq, type = 'sine', duration = 0.15, volume = 0.15, delay = 0) {
+            if (isMuted) return;
+            ensureAudio();
+            if (!audioCtx) return;
+            try {
+                const now = audioCtx.currentTime + delay;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            } catch (e) {}
+        }
+
+        const SoundFX = {
+            // 抽號滾動音效（輕快滴答聲）
+            tick() {
+                playTone(680 + Math.random() * 160, 'triangle', 0.045, 0.08);
+            },
+            // 開出號碼音效（清脆叮咚）
+            drawReveal() {
+                playTone(587.33, 'sine', 0.18, 0.2, 0);      // D5
+                playTone(880.00, 'sine', 0.35, 0.22, 0.1);   // A5
+            },
+            // 標記格子音效（輕快啵一聲）
+            mark() {
+                if (isMuted) return;
+                ensureAudio();
+                if (!audioCtx) return;
+                try {
+                    const now = audioCtx.currentTime;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.12);
+                } catch (e) {}
+            },
+            // 聽牌緊張提示音
+            tenpai() {
+                playTone(740, 'triangle', 0.12, 0.15, 0);
+                playTone(987.77, 'triangle', 0.22, 0.16, 0.14);
+            },
+            // 賓果慶祝音效（勝利和弦）
+            bingo() {
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+                notes.forEach((freq, i) => {
+                    playTone(freq, 'triangle', 0.45, 0.2, i * 0.11);
+                });
+                playTone(1046.50, 'sine', 0.7, 0.18, 0.48);
+                playTone(1318.51, 'sine', 0.7, 0.16, 0.48);
+            }
+        };
+
+        function updateMuteUI() {
+            const icon = document.getElementById('mute-icon');
+            const btn = document.getElementById('btn-mute-toggle');
+            if (!icon || !btn) return;
+            if (isMuted) {
+                icon.className = 'fa-solid fa-volume-xmark';
+                btn.classList.remove('text-amber-300');
+                btn.classList.add('text-slate-400');
+            } else {
+                icon.className = 'fa-solid fa-volume-high';
+                btn.classList.add('text-amber-300');
+                btn.classList.remove('text-slate-400');
+            }
+        }
+
+        window.toggleMute = () => {
+            isMuted = !isMuted;
+            localStorage.setItem('bingo_muted', isMuted ? '1' : '0');
+            updateMuteUI();
+            if (!isMuted) {
+                ensureAudio();
+                SoundFX.mark();
+                showToast('已開啟遊戲音效', 'info');
+            } else {
+                showToast('已靜音', 'info');
+            }
+        };
+
+        // 在使用者第一次點擊頁面時解鎖瀏覽器音訊限制
+        document.addEventListener('pointerdown', ensureAudio, { once: true });
+        updateMuteUI();
+
+        // =========================================
+        // 應用狀態
+        // =========================================
         let currentUser = null;
         let currentRoomCode = null;
         let currentRole = null;
@@ -438,6 +559,8 @@
         let unsubPlayers = null;
         let unsubReactions = null;
         let hasCelebrated = false;
+        let hasPlayedTenpaiSound = false;
+        let lastSeenDrawnCount = null;
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
@@ -590,6 +713,7 @@
                 });
                 currentRoomCode = roomCode;
                 currentRole = 'host';
+                lastSeenDrawnCount = 0;
                 localStorage.setItem('bingo_roomCode', roomCode);
                 localStorage.setItem('bingo_role', 'host');
                 subscribeRoom(roomCode);
@@ -618,6 +742,7 @@
 
                 currentRoomCode = code;
                 currentRole = 'host';
+                lastSeenDrawnCount = rData.drawnHistory?.length || 0;
                 localStorage.setItem('bingo_roomCode', code);
                 localStorage.setItem('bingo_role', 'host');
                 subscribeRoom(code);
@@ -642,12 +767,12 @@
                 if (!snap.exists()) return showToast("找不到這個房間代碼，請確認是否正確", "error");
                 const rData = snap.data();
 
-                // 若為同一位主持人從「加入遊戲」輸入房號，直接導回控盤
                 if (rData.hostUid === currentUser.uid) {
                     const enterAsHost = confirm("偵測到您是這個房間的主持人！\n按「確定」回到主持人控盤介面，按「取消」以玩家身分加入。");
                     if (enterAsHost) {
                         currentRoomCode = code;
                         currentRole = 'host';
+                        lastSeenDrawnCount = rData.drawnHistory?.length || 0;
                         localStorage.setItem('bingo_roomCode', code);
                         localStorage.setItem('bingo_role', 'host');
                         subscribeRoom(code);
@@ -687,6 +812,8 @@
                 currentRole = 'player';
                 currentPlayerId = pid;
                 hasCelebrated = false;
+                hasPlayedTenpaiSound = false;
+                lastSeenDrawnCount = rData.drawnHistory?.length || 0;
                 localStorage.setItem('bingo_roomCode', code);
                 localStorage.setItem('bingo_role', 'player');
                 localStorage.setItem('bingo_playerId', pid);
@@ -707,7 +834,16 @@
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
             unsubRoom = onSnapshot(roomRef, (snap) => {
                 if (!snap.exists()) return;
-                roomData = snap.data();
+                const newData = snap.data();
+                const newCount = newData.drawnHistory ? newData.drawnHistory.length : 0;
+
+                // 偵測新開出號碼時播放音效（避免第一次載入誤播）
+                if (lastSeenDrawnCount !== null && newCount > lastSeenDrawnCount) {
+                    SoundFX.drawReveal();
+                }
+                lastSeenDrawnCount = newCount;
+
+                roomData = newData;
                 renderHostUI();
                 renderAudienceUI();
                 if (currentRole === 'player') {
@@ -753,6 +889,7 @@
             const interval = setInterval(async () => {
                 const randPreview = roomData.pool[Math.floor(Math.random() * roomData.pool.length)];
                 ballEl.textContent = randPreview;
+                SoundFX.tick();
                 ticks++;
                 if (ticks >= 10) {
                     clearInterval(interval);
@@ -816,6 +953,7 @@
             });
 
             if (changed) {
+                SoundFX.mark();
                 await updatePlayerProgress(board, marked);
             }
         }
@@ -835,6 +973,7 @@
             if (marked[idx] === 1) return;
 
             marked[idx] = 1;
+            SoundFX.mark();
             if (navigator.vibrate) navigator.vibrate(40);
             await updatePlayerProgress(board, marked);
         };
@@ -983,12 +1122,17 @@
                 alertEl.classList.remove('hidden');
                 if (!hasCelebrated) {
                     hasCelebrated = true;
+                    SoundFX.bingo();
                     confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 } });
                 }
             } else if (p.isTenpai) {
                 alertEl.className = 'mb-3 py-2.5 px-4 rounded-2xl text-center font-black text-base shadow-lg bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 animate-pulse';
                 alertEl.innerHTML = `🔥 聽牌啦！再 1 格就能連線！`;
                 alertEl.classList.remove('hidden');
+                if (!hasPlayedTenpaiSound) {
+                    hasPlayedTenpaiSound = true;
+                    SoundFX.tenpai();
+                }
             } else {
                 alertEl.classList.add('hidden');
             }
@@ -1084,6 +1228,9 @@
             currentRole = null;
             roomData = null;
             playersMap = {};
+            lastSeenDrawnCount = null;
+            hasPlayedTenpaiSound = false;
+            hasCelebrated = false;
             switchView('home');
         };
 
