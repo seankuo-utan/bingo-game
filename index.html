@@ -216,6 +216,9 @@
                         <i class="fa-solid fa-users text-emerald-400"></i>
                         <span id="host-player-count">0 / 50</span>
                     </div>
+                    <button id="btn-toggle-lock" onclick="toggleRoomLock()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-bold transition flex items-center gap-1.5">
+                        <i id="lock-icon" class="fa-solid fa-lock-open text-emerald-400"></i> <span id="lock-text">開放加入中</span>
+                    </button>
                     <button onclick="openQrModal()" class="px-3.5 py-2 rounded-xl bg-indigo-500/80 hover:bg-indigo-500 text-white text-sm font-bold transition flex items-center gap-1.5">
                         <i class="fa-solid fa-qrcode"></i> QR Code
                     </button>
@@ -705,6 +708,7 @@
                     roomCode,
                     hostUid: currentUser.uid,
                     status: 'PLAYING',
+                    isLocked: false,
                     settings: { gridSize, winLines, maxPlayers, markMode, maxNum },
                     pool,
                     drawnHistory: [],
@@ -787,6 +791,9 @@
                 const pSnap = await getDoc(playerRef);
 
                 if (!pSnap.exists()) {
+                    if (rData.isLocked) {
+                        return showToast("此房間已鎖定，無法加入新玩家！", "error");
+                    }
                     const board = generateBingoBoard(rData.settings.gridSize);
                     const marked = new Array(board.length).fill(0);
                     if (rData.settings.markMode === 'auto' && rData.drawnHistory?.length) {
@@ -903,6 +910,19 @@
             }, 65);
         };
 
+        window.toggleRoomLock = async () => {
+            if (!roomData || !currentRoomCode) return;
+            const nextLocked = !roomData.isLocked;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, { isLocked: nextLocked });
+                showToast(nextLocked ? '已鎖定房間，禁止新玩家加入' : '已解除鎖定，開放新玩家加入', nextLocked ? 'warn' : 'success');
+            } catch (e) {
+                console.error(e);
+                showToast("切換鎖定狀態失敗", "error");
+            }
+        };
+
         window.handleDrawManual = async () => {
             const input = document.getElementById('host-manual-num');
             const num = parseInt(input.value);
@@ -1003,6 +1023,21 @@
 
             const players = Object.values(playersMap);
             document.getElementById('host-player-count').textContent = `${players.length} / ${roomData.settings.maxPlayers}`;
+
+            const lockBtn = document.getElementById('btn-toggle-lock');
+            const lockIcon = document.getElementById('lock-icon');
+            const lockText = document.getElementById('lock-text');
+            if (lockBtn && lockIcon && lockText) {
+                if (roomData.isLocked) {
+                    lockBtn.className = 'px-3.5 py-2 rounded-xl bg-rose-500/80 hover:bg-rose-500 text-white text-sm font-bold transition flex items-center gap-1.5';
+                    lockIcon.className = 'fa-solid fa-lock text-white';
+                    lockText.textContent = '已鎖定加入';
+                } else {
+                    lockBtn.className = 'px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-bold transition flex items-center gap-1.5';
+                    lockIcon.className = 'fa-solid fa-lock-open text-emerald-400';
+                    lockText.textContent = '開放加入中';
+                }
+            }
             document.getElementById('host-current-ball').textContent = roomData.lastDrawn ?? '--';
             document.getElementById('host-remaining-text').textContent = `剩餘號碼：${roomData.pool.length} 顆`;
             document.getElementById('host-drawn-count').textContent = `${roomData.drawnHistory.length} 顆`;
