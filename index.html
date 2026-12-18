@@ -1068,28 +1068,29 @@
 
         async function syncPlayerAutoMark() {
             if (!roomData || !currentPlayerId || !playersMap[currentPlayerId]) return;
-            if (roomData.settings.markMode !== 'auto') return;
 
             const p = playersMap[currentPlayerId];
             const board = JSON.parse(p.board);
             const marked = JSON.parse(p.marked);
-            let changed = false;
-
             const sealed = roomData.sealedNumbers || [];
+            let changed = false;
+            let markedNew = false;
+
             board.forEach((num, idx) => {
                 if (sealed.includes(num)) {
                     if (marked[idx] === 1) {
                         marked[idx] = 0;
                         changed = true;
                     }
-                } else if (roomData.drawnHistory.includes(num) && marked[idx] === 0) {
+                } else if (roomData.settings.markMode === 'auto' && roomData.drawnHistory.includes(num) && marked[idx] === 0) {
                     marked[idx] = 1;
                     changed = true;
+                    markedNew = true;
                 }
             });
 
             if (changed) {
-                SoundFX.mark();
+                if (markedNew) SoundFX.mark();
                 await updatePlayerProgress(board, marked);
             }
         }
@@ -1141,7 +1142,22 @@
             document.getElementById('host-room-info-badge').textContent =
                 `${roomData.settings.gridSize}×${roomData.settings.gridSize} • 目標 ${roomData.settings.winLines} 條 • ${roomData.settings.markMode === 'auto' ? '自動標記' : '手動標記'}`;
 
-            const players = Object.values(playersMap);
+            const sealed = roomData.sealedNumbers || [];
+            const players = Object.values(playersMap).map(p => {
+                try {
+                    const board = JSON.parse(p.board);
+                    const marked = JSON.parse(p.marked);
+                    const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines, sealed);
+                    return {
+                        ...p,
+                        lines: evalRes.completedLines,
+                        isTenpai: evalRes.isTenpai,
+                        isBingo: evalRes.isBingo
+                    };
+                } catch (e) {
+                    return p;
+                }
+            });
             document.getElementById('host-player-count').textContent = `${players.length} / ${roomData.settings.maxPlayers}`;
 
             const lockBtn = document.getElementById('btn-toggle-lock');
@@ -1162,7 +1178,6 @@
             document.getElementById('host-remaining-text').textContent = `剩餘號碼：${roomData.pool.length} 顆`;
             document.getElementById('host-drawn-count').textContent = `${roomData.drawnHistory.length} 顆`;
 
-            const sealed = roomData.sealedNumbers || [];
             const hostSealedEl = document.getElementById('host-sealed-list');
             if (hostSealedEl) {
                 if (sealed.length === 0) {
@@ -1250,10 +1265,12 @@
 
             const boardEl = document.getElementById('detail-player-board');
             boardEl.style.gridTemplateColumns = `repeat(${g}, minmax(0, 1fr))`;
+            const sealed = roomData.sealedNumbers || [];
             boardEl.innerHTML = board.map((num, idx) => {
-                const isMarked = marked[idx] === 1;
-                const inLine = evalRes.inLineCells.has(idx);
-                return `<div class="bingo-cell rounded-xl flex items-center justify-center font-black text-base border ${inLine ? 'in-line' : isMarked ? 'marked' : 'bg-white/10 border-white/10 text-slate-300'}">${num}</div>`;
+                const isSealed = sealed.includes(num);
+                const isMarked = !isSealed && marked[idx] === 1;
+                const inLine = !isSealed && evalRes.inLineCells.has(idx);
+                return `<div class="bingo-cell rounded-xl flex flex-col items-center justify-center font-black text-base border ${isSealed ? 'sealed' : inLine ? 'in-line' : isMarked ? 'marked' : 'bg-white/10 border-white/10 text-slate-300'}"><span>${num}</span>${isSealed ? '<i class="fa-solid fa-ban text-rose-400 text-[9px] -mt-0.5"></i>' : ''}</div>`;
             }).join('');
 
             document.getElementById('modal-player-detail').classList.remove('hidden');
@@ -1329,7 +1346,22 @@
 
         function renderAudienceUI() {
             if (!roomData) return;
-            const players = Object.values(playersMap);
+            const audSealed = roomData.sealedNumbers || [];
+            const players = Object.values(playersMap).map(p => {
+                try {
+                    const board = JSON.parse(p.board);
+                    const marked = JSON.parse(p.marked);
+                    const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines, audSealed);
+                    return {
+                        ...p,
+                        lines: evalRes.completedLines,
+                        isTenpai: evalRes.isTenpai,
+                        isBingo: evalRes.isBingo
+                    };
+                } catch (e) {
+                    return p;
+                }
+            });
             const winners = players.filter(p => p.isBingo).sort((a, b) => (a.bingoAt || 0) - (b.bingoAt || 0));
             const tenpaiCount = players.filter(p => !p.isBingo && p.isTenpai).length;
 
@@ -1352,7 +1384,6 @@
                 `<div class="w-12 h-12 rounded-full flex items-center justify-center font-black text-lg ${i === 0 ? 'bg-amber-400 text-slate-900 scale-110' : 'bg-white/15 text-white'}">${n}</div>`
             ).join('');
 
-            const audSealed = roomData.sealedNumbers || [];
             const audSealedWrap = document.getElementById('aud-sealed-wrap');
             const audSealedList = document.getElementById('aud-sealed-list');
             if (audSealedWrap && audSealedList) {
