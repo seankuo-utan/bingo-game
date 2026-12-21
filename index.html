@@ -1423,13 +1423,28 @@
                     }
                     const newPool = pool.filter(n => n !== numToDraw);
                     const newHistory = [numToDraw, ...(d.drawnHistory || [])];
+                    // 在同一個交易內即時試算是否已達暫停門檻（防止開球後多跑一輪）
+                    let shouldPauseNow = false;
+                    const pauseThreshold = d.autoPauseAtWinners || 0;
+                    if (pauseThreshold > 0 && d.settings?.markMode === 'auto') {
+                        const sealedNow = d.sealedNumbers || [];
+                        const wCount = Object.values(playersMap).filter(p => {
+                            try {
+                                const b = JSON.parse(p.board);
+                                const m = b.map(num => sealedNow.includes(num) ? 0 : (newHistory.includes(num) ? 1 : 0));
+                                return evaluateBoard(b, m, d.settings.gridSize, d.settings.winLines, sealedNow).isBingo;
+                            } catch (e) { return !!p.isBingo; }
+                        }).length;
+                        if (wCount >= pauseThreshold) shouldPauseNow = true;
+                    }
+                    const keepRunning = newPool.length > 0 && !shouldPauseNow;
                     tx.update(roomRef, {
                         pool: newPool,
                         drawnHistory: newHistory,
                         lastDrawn: numToDraw,
                         currentTurnIndex: nextIdx,
-                        turnDeadline: newPool.length > 0 ? Date.now() + intervalSec * 1000 : null,
-                        autoRunning: newPool.length > 0
+                        turnDeadline: keepRunning ? Date.now() + intervalSec * 1000 : null,
+                        autoRunning: keepRunning
                     });
                 });
                 turnPickAction = 'draw';
@@ -1883,7 +1898,7 @@
         };
 
         async function checkAndTriggerAutoPause(reason = '') {
-            if (!roomData || !currentRoomCode || currentRole !== 'host') return;
+            if (!roomData || !currentRoomCode) return;
             const isAutoOrTurn = roomData.gameMode === 'auto' || roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick';
             if (!isAutoOrTurn || !roomData.autoRunning) return;
             const pauseThreshold = roomData.autoPauseAtWinners || 0;
@@ -1961,9 +1976,7 @@
                 lastSeenSealedCount = newSealedCount;
 
                 roomData = newData;
-                if (currentRole === 'host') {
-                    checkAndTriggerAutoPause('room_update');
-                }
+                checkAndTriggerAutoPause('room_update');
                 renderHostUI();
                 renderAudienceUI();
                 renderPlayerUI();
@@ -2004,10 +2017,8 @@
                         });
                     }
 
-                    // 自動暫停門檻檢查（共用函式，支援 auto / turn_random / turn_pick）
-                    if (currentRole === 'host') {
-                        checkAndTriggerAutoPause('players_update');
-                    }
+                    // 自動暫停門檻檢查（共用函式，支援主控端與玩家端同步觸發）
+                    checkAndTriggerAutoPause('players_update');
                 }
 
                 renderHostUI();
