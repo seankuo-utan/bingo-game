@@ -206,12 +206,9 @@
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="block text-xs font-medium text-slate-300 mb-1">自動暫停門檻</label>
-                                    <select id="host-auto-pause-winners" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
-                                        <option value="0" selected>不自動暫停</option>
-                                        <option value="1">第 1 名產生時暫停</option>
-                                        <option value="3">前 3 名產生時暫停</option>
-                                    </select>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1">暫停名次 (0=不暫停)</label>
+                                    <input id="host-auto-pause-winners" type="number" min="0" max="200" value="0" placeholder="例如：1、3、5"
+                                        class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
                                 </div>
                             </div>
                         </div>
@@ -307,12 +304,9 @@
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="block text-[10px] text-slate-400 mb-0.5">暫停門檻</label>
-                                    <select id="host-live-auto-pause" onchange="handleUpdateAutoPauseWinners(this.value)" class="w-full px-2 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-white">
-                                        <option value="0">不自動暫停</option>
-                                        <option value="1">第 1 名暫停</option>
-                                        <option value="3">前 3 名暫停</option>
-                                    </select>
+                                    <label class="block text-[10px] text-slate-400 mb-0.5">暫停名次 (0=不暫停)</label>
+                                    <input id="host-live-auto-pause" type="number" min="0" max="200" value="0" onchange="handleUpdateAutoPauseWinners(this.value)"
+                                        class="w-full px-2 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-white focus:outline-none focus:border-amber-400">
                                 </div>
                             </div>
                             <button id="btn-toggle-auto" onclick="toggleAutoDraw()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5">
@@ -591,12 +585,9 @@
                         </select>
                     </div>
                     <div>
-                        <label class="block text-xs text-slate-300 mb-1">自動暫停門檻</label>
-                        <select id="restart-auto-pause" class="w-full px-2.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-bold text-white">
-                            <option value="0">不自動暫停</option>
-                            <option value="1">第 1 名暫停</option>
-                            <option value="3">前 3 名暫停</option>
-                        </select>
+                        <label class="block text-xs text-slate-300 mb-1">暫停名次 (0=不暫停)</label>
+                        <input id="restart-auto-pause" type="number" min="0" max="200" value="0" placeholder="例如：1、3、5"
+                            class="w-full px-2.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400">
                     </div>
                 </div>
             </div>
@@ -1222,7 +1213,10 @@
 
         window.handleUpdateAutoPauseWinners = async (val) => {
             if (!roomData || !currentRoomCode) return;
-            const threshold = parseInt(val);
+            const parsed = parseInt(val);
+            const threshold = (isNaN(parsed) || parsed < 0) ? 0 : parsed;
+            const inputEl = document.getElementById('host-live-auto-pause');
+            if (inputEl) inputEl.value = String(threshold);
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
             try {
                 await updateDoc(roomRef, { autoPauseAtWinners: threshold });
@@ -1629,7 +1623,7 @@
             const markMode = document.getElementById('restart-mark-mode').value;
             const gameMode = document.getElementById('restart-game-mode').value;
             const autoInterval = parseInt(document.getElementById('restart-auto-interval').value);
-            const autoPauseAtWinners = parseInt(document.getElementById('restart-auto-pause').value);
+            const autoPauseAtWinners = Math.max(0, parseInt(document.getElementById('restart-auto-pause').value) || 0);
             const maxNum = gridSize * gridSize * 2;
             const pool = Array.from({ length: maxNum }, (_, i) => i + 1);
             const nextRound = (roomData.round || 1) + 1;
@@ -1767,7 +1761,7 @@
                     isLocked: false,
                     gameMode: document.getElementById('host-game-mode').value,
                     autoInterval: parseInt(document.getElementById('host-auto-interval').value),
-                    autoPauseAtWinners: parseInt(document.getElementById('host-auto-pause-winners').value),
+                    autoPauseAtWinners: Math.max(0, parseInt(document.getElementById('host-auto-pause-winners').value) || 0),
                     autoRunning: false,
                     nextDrawAt: null,
                     turnOrder: [],
@@ -2339,7 +2333,7 @@
                     const hint = document.getElementById('host-auto-hint');
                     const toggleBtn = document.getElementById('btn-toggle-auto');
                     document.getElementById('host-live-auto-interval').value = String(roomData.autoInterval || 10);
-                    document.getElementById('host-live-auto-pause').value = String(roomData.autoPauseAtWinners || 0);
+                    const livePauseEl = document.getElementById('host-live-auto-pause'); if (livePauseEl && document.activeElement !== livePauseEl) livePauseEl.value = String(roomData.autoPauseAtWinners || 0);
                     if (running) {
                         badge.className = 'text-xs font-black px-2.5 py-1 rounded-full bg-emerald-400/25 text-emerald-300 border border-emerald-400/50 animate-pulse';
                         badge.textContent = '自動抽號中';
