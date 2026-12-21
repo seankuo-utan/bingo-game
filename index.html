@@ -191,7 +191,7 @@
                                 <label class="block text-xs font-bold text-amber-300 mb-1.5"><i class="fa-solid fa-bolt mr-1"></i>遊戲模式</label>
                                 <select id="host-game-mode" onchange="toggleAutoModeSettings()" class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
                                     <option value="classic" selected>經典主持控盤（手動按抽號）</option>
-                                    <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
+                                    <option value="auto">自動隨機抽號（5 / 10 / 15 秒）</option>
                                     <option value="turn_random">輪流自訂或隨機號碼制（超時自動代抽）</option>
                                     <option value="turn_pick">輪流自選制（開號 / 封印 / 解封 三選一）</option>
                                 </select>
@@ -570,7 +570,7 @@
                     <label class="block text-xs font-bold text-amber-300 mb-1">遊戲模式</label>
                     <select id="restart-game-mode" onchange="toggleRestartAutoOptions()" class="w-full px-2.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-bold text-white">
                         <option value="classic">經典主持控盤（手動按抽號）</option>
-                        <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
+                        <option value="auto">自動隨機抽號（5 / 10 / 15 秒）</option>
                         <option value="turn_random">輪流自訂或隨機號碼制（超時自動代抽）</option>
                         <option value="turn_pick">輪流自選制（開號 / 封印 / 解封 三選一）</option>
                     </select>
@@ -1069,10 +1069,11 @@
 
         async function maybeTriggerAutoDraw() {
             if (!roomData || !currentUser || !currentRoomCode) return;
-            if (currentRole !== 'host' || roomData.hostUid !== currentUser.uid) return;
             if (roomData.gameMode !== 'auto' || !roomData.autoRunning) return;
-            if (autoDrawBusy) return;
-            if (!roomData.nextDrawAt || Date.now() < roomData.nextDrawAt) return;
+            if (autoDrawBusy || !roomData.nextDrawAt) return;
+            const isHostTrigger = currentRole === 'host' && roomData.hostUid === currentUser.uid && Date.now() >= roomData.nextDrawAt;
+            const isAnyPlayerBackup = currentRole === 'player' && Date.now() >= roomData.nextDrawAt + 1500;
+            if (!isHostTrigger && !isAnyPlayerBackup) return;
 
             autoDrawBusy = true;
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
