@@ -186,6 +186,33 @@
                                 </select>
                             </div>
                         </div>
+                        <div class="p-3 rounded-2xl bg-slate-900/50 border border-white/10 space-y-3">
+                            <div>
+                                <label class="block text-xs font-bold text-amber-300 mb-1.5"><i class="fa-solid fa-bolt mr-1"></i>遊戲模式</label>
+                                <select id="host-game-mode" onchange="toggleAutoModeSettings()" class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
+                                    <option value="classic" selected>經典主持控盤（手動按抽號）</option>
+                                    <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
+                                </select>
+                            </div>
+                            <div id="host-auto-options" class="hidden grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1">間隔秒數</label>
+                                    <select id="host-auto-interval" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
+                                        <option value="5">5 秒（超快節奏）</option>
+                                        <option value="10" selected>10 秒（標準）</option>
+                                        <option value="15">15 秒（輕鬆聊天）</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-300 mb-1">自動暫停門檻</label>
+                                    <select id="host-auto-pause-winners" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
+                                        <option value="0" selected>不自動暫停</option>
+                                        <option value="1">第 1 名產生時暫停</option>
+                                        <option value="3">前 3 名產生時暫停</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
                         <button onclick="handleCreateRoom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white font-black text-lg shadow-lg shadow-orange-500/30 active:scale-95 transition">
                             <i class="fa-solid fa-wand-magic-sparkles mr-2"></i>建立賓果房間
                         </button>
@@ -241,6 +268,47 @@
                     <div class="glass rounded-3xl p-5 flex flex-col items-center text-center shadow-xl">
                         <div class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3">最新開出號碼</div>
                         <div id="host-current-ball" class="bingo-ball w-36 h-36 rounded-full flex items-center justify-center text-6xl font-black text-slate-900 mb-5 transition-transform">--</div>
+                        <!-- 自動定時抽號控制面板 -->
+                        <div id="host-auto-control" class="hidden w-full mb-3 p-3.5 rounded-2xl bg-indigo-950/60 border border-indigo-400/40 text-left space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span id="host-auto-status-badge" class="text-xs font-black px-2.5 py-1 rounded-full bg-slate-700 text-slate-200">自動抽號待命</span>
+                                <span id="host-wakelock-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-400/40">☀️ 螢幕常亮中</span>
+                            </div>
+                            <div id="host-auto-hint" class="hidden text-[11px] font-bold text-amber-200 bg-amber-500/15 border border-amber-400/30 rounded-xl px-2.5 py-1.5">
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>自動抽號運作中，請保持此畫面開啟勿鎖屏
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+                                    <span>下一次開獎倒數</span>
+                                    <span id="host-auto-countdown-text" class="font-black text-amber-300">--</span>
+                                </div>
+                                <div class="w-full h-2.5 bg-slate-900/80 rounded-full overflow-hidden">
+                                    <div id="host-auto-progress" class="h-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all duration-100" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] text-slate-400 mb-0.5">間隔秒數</label>
+                                    <select id="host-live-auto-interval" onchange="handleUpdateAutoInterval(this.value)" class="w-full px-2 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-white">
+                                        <option value="5">5 秒</option>
+                                        <option value="10">10 秒</option>
+                                        <option value="15">15 秒</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] text-slate-400 mb-0.5">暫停門檻</label>
+                                    <select id="host-live-auto-pause" onchange="handleUpdateAutoPauseWinners(this.value)" class="w-full px-2 py-1.5 rounded-lg bg-slate-900/90 border border-white/15 text-xs font-bold text-white">
+                                        <option value="0">不自動暫停</option>
+                                        <option value="1">第 1 名暫停</option>
+                                        <option value="3">前 3 名暫停</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button id="btn-toggle-auto" onclick="toggleAutoDraw()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-play"></i> 開始自動抽號
+                            </button>
+                        </div>
+
                         <button id="btn-draw-random" onclick="handleDrawRandom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-black text-xl shadow-lg shadow-orange-500/35 active:scale-95 transition flex items-center justify-center gap-2">
                             <i class="fa-solid fa-dice"></i> 隨機抽號開獎
                         </button>
@@ -327,6 +395,15 @@
                 </button>
             </div>
 
+            <div id="player-auto-bar" class="hidden glass rounded-2xl px-3.5 py-2.5 mb-3">
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                    <span id="player-auto-status" class="font-bold text-amber-300"><i class="fa-solid fa-clock mr-1"></i>自動開獎倒數</span>
+                    <span id="player-auto-countdown-text" class="font-black text-white">--</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900/70 rounded-full overflow-hidden">
+                    <div id="player-auto-progress" class="h-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </div>
             <div id="player-alert-banner" class="hidden mb-3 py-2.5 px-4 rounded-2xl text-center font-black text-base shadow-lg"></div>
             <div class="glass rounded-3xl p-3 sm:p-4 shadow-2xl mb-3">
                 <div id="player-board" class="grid grid-cols-5 gap-2"></div>
@@ -437,7 +514,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, addDoc, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'bingo-party-default';
         const firebaseConfig = {
@@ -592,6 +669,9 @@
         let lastSeenDrawnCount = null;
         let lastSeenSealedCount = null;
         let knownBingoPlayerIds = null;
+        let autoUiTimer = null;
+        let autoDrawBusy = false;
+        let wakeLockSentinel = null;
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
@@ -676,6 +756,278 @@
 
         window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
 
+        window.toggleAutoModeSettings = () => {
+            const mode = document.getElementById('host-game-mode').value;
+            document.getElementById('host-auto-options').classList.toggle('hidden', mode !== 'auto');
+        };
+
+        async function requestWakeLock() {
+            if (!('wakeLock' in navigator)) return;
+            try {
+                if (wakeLockSentinel) return;
+                wakeLockSentinel = await navigator.wakeLock.request('screen');
+                wakeLockSentinel.addEventListener('release', () => {
+                    wakeLockSentinel = null;
+                    updateWakeLockBadge();
+                });
+                updateWakeLockBadge();
+            } catch (err) {
+                console.warn('Wake Lock unavailable:', err);
+            }
+        }
+
+        async function releaseWakeLock() {
+            if (wakeLockSentinel) {
+                try {
+                    await wakeLockSentinel.release();
+                } catch (e) {}
+                wakeLockSentinel = null;
+                updateWakeLockBadge();
+            }
+        }
+
+        function updateWakeLockBadge() {
+            const el = document.getElementById('host-wakelock-badge');
+            if (!el) return;
+            if (wakeLockSentinel) {
+                el.classList.remove('hidden');
+            } else {
+                el.classList.add('hidden');
+            }
+        }
+
+        function getLivePlayersList() {
+            if (!roomData) return [];
+            const sealed = roomData.sealedNumbers || [];
+            return Object.values(playersMap).map(p => {
+                try {
+                    const board = JSON.parse(p.board);
+                    const marked = JSON.parse(p.marked);
+                    const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines, sealed);
+                    return {
+                        ...p,
+                        lines: evalRes.completedLines,
+                        isTenpai: evalRes.isTenpai,
+                        isBingo: evalRes.isBingo
+                    };
+                } catch (e) {
+                    return p;
+                }
+            });
+        }
+
+        function startAutoUiTimer() {
+            if (autoUiTimer) clearInterval(autoUiTimer);
+            autoUiTimer = setInterval(() => {
+                updateAutoCountdownUI();
+                maybeTriggerAutoDraw();
+            }, 150);
+        }
+
+        function stopAutoUiTimer() {
+            if (autoUiTimer) {
+                clearInterval(autoUiTimer);
+                autoUiTimer = null;
+            }
+        }
+
+        function updateAutoCountdownUI() {
+            if (!roomData || roomData.gameMode !== 'auto') return;
+            const intervalSec = roomData.autoInterval || 10;
+            const running = !!roomData.autoRunning;
+            const nextAt = roomData.nextDrawAt || 0;
+            const remainingMs = running ? Math.max(0, nextAt - Date.now()) : 0;
+            const remainingSec = remainingMs / 1000;
+            const pct = running ? Math.min(100, Math.max(0, (remainingMs / (intervalSec * 1000)) * 100)) : 0;
+
+            const hostText = document.getElementById('host-auto-countdown-text');
+            const hostBar = document.getElementById('host-auto-progress');
+            if (hostText && hostBar) {
+                if (!running) {
+                    hostText.textContent = '已暫停';
+                    hostBar.style.width = '0%';
+                } else if (remainingMs <= 0) {
+                    hostText.textContent = '開獎中...';
+                    hostBar.style.width = '0%';
+                } else {
+                    hostText.textContent = `${remainingSec.toFixed(1)} 秒`;
+                    hostBar.style.width = `${pct}%`;
+                }
+            }
+
+            const pBarWrap = document.getElementById('player-auto-bar');
+            const pText = document.getElementById('player-auto-countdown-text');
+            const pBar = document.getElementById('player-auto-progress');
+            const pStatus = document.getElementById('player-auto-status');
+            if (pBarWrap && pText && pBar && pStatus) {
+                if (currentRole === 'player' && roomData.gameMode === 'auto') {
+                    pBarWrap.classList.remove('hidden');
+                    if (!running) {
+                        const threshold = roomData.autoPauseAtWinners || 0;
+                        const winnerCount = getLivePlayersList().filter(p => p.isBingo).length;
+                        if (threshold > 0 && winnerCount >= threshold) {
+                            pStatus.innerHTML = `<i class="fa-solid fa-trophy mr-1"></i>前 ${threshold} 名已誕生，暫停開獎`;
+                        } else if ((roomData.pool || []).length === 0) {
+                            pStatus.innerHTML = `<i class="fa-solid fa-flag-checkered mr-1"></i>所有號碼已開出`;
+                        } else {
+                            pStatus.innerHTML = `<i class="fa-solid fa-pause mr-1"></i>主控者已暫停開獎`;
+                        }
+                        pText.textContent = '--';
+                        pBar.style.width = '0%';
+                    } else if (remainingMs <= 0) {
+                        pStatus.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i>等待開獎中...`;
+                        pText.textContent = '0.0s';
+                        pBar.style.width = '0%';
+                    } else {
+                        pStatus.innerHTML = `<i class="fa-solid fa-clock mr-1"></i>自動開獎倒數`;
+                        pText.textContent = `${remainingSec.toFixed(1)} 秒`;
+                        pBar.style.width = `${pct}%`;
+                    }
+                } else {
+                    pBarWrap.classList.add('hidden');
+                }
+            }
+        }
+
+        async function maybeTriggerAutoDraw() {
+            if (!roomData || !currentUser || !currentRoomCode) return;
+            if (currentRole !== 'host' || roomData.hostUid !== currentUser.uid) return;
+            if (roomData.gameMode !== 'auto' || !roomData.autoRunning) return;
+            if (autoDrawBusy) return;
+            if (!roomData.nextDrawAt || Date.now() < roomData.nextDrawAt) return;
+
+            autoDrawBusy = true;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                let pickedNum = null;
+                let poolEmpty = false;
+                await runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    if (!d.autoRunning || d.gameMode !== 'auto') return;
+                    if (!d.nextDrawAt || Date.now() < d.nextDrawAt) return;
+
+                    const pool = d.pool || [];
+                    if (pool.length === 0) {
+                        poolEmpty = true;
+                        tx.update(roomRef, { autoRunning: false, nextDrawAt: null });
+                        return;
+                    }
+
+                    const pickIdx = Math.floor(Math.random() * pool.length);
+                    pickedNum = pool[pickIdx];
+                    const newPool = pool.filter(n => n !== pickedNum);
+                    const newHistory = [pickedNum, ...(d.drawnHistory || [])];
+                    const intervalSec = d.autoInterval || 10;
+
+                    if (newPool.length === 0) {
+                        poolEmpty = true;
+                        tx.update(roomRef, {
+                            pool: newPool,
+                            drawnHistory: newHistory,
+                            lastDrawn: pickedNum,
+                            autoRunning: false,
+                            nextDrawAt: null
+                        });
+                    } else {
+                        tx.update(roomRef, {
+                            pool: newPool,
+                            drawnHistory: newHistory,
+                            lastDrawn: pickedNum,
+                            nextDrawAt: Date.now() + intervalSec * 1000
+                        });
+                    }
+                });
+
+                if (pickedNum !== null) {
+                    const ball = document.getElementById('host-current-ball');
+                    if (ball) {
+                        ball.classList.remove('animate-pop');
+                        void ball.offsetWidth;
+                        ball.classList.add('animate-pop');
+                    }
+                }
+                if (poolEmpty) {
+                    await releaseWakeLock();
+                    showToast('所有號碼已全數開出，自動抽號已停止！', 'info');
+                }
+            } catch (e) {
+                console.error('Auto draw transaction error:', e);
+            } finally {
+                autoDrawBusy = false;
+            }
+        }
+
+        window.toggleAutoDraw = async () => {
+            if (!roomData || !currentRoomCode || currentRole !== 'host') return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            const isCurrentlyRunning = !!roomData.autoRunning;
+
+            if (isCurrentlyRunning) {
+                try {
+                    await updateDoc(roomRef, { autoRunning: false, nextDrawAt: null });
+                    await releaseWakeLock();
+                    showToast('已暫停自動抽號', 'warn');
+                } catch (e) {
+                    showToast('暫停失敗', 'error');
+                }
+                return;
+            }
+
+            if ((roomData.pool || []).length === 0) {
+                return showToast('所有號碼都已經抽完囉！', 'warn');
+            }
+
+            const playerCount = Object.keys(playersMap).length;
+            if (playerCount === 0 && !confirm('目前還沒有玩家加入，確定要開始自動抽號嗎？')) {
+                return;
+            }
+
+            const intervalSec = roomData.autoInterval || 10;
+            try {
+                await updateDoc(roomRef, {
+                    autoRunning: true,
+                    nextDrawAt: Date.now() + intervalSec * 1000
+                });
+                await requestWakeLock();
+                showToast(`已開始自動抽號（每 ${intervalSec} 秒一顆）`, 'success');
+            } catch (e) {
+                showToast('啟動自動抽號失敗', 'error');
+            }
+        };
+
+        window.handleUpdateAutoInterval = async (val) => {
+            if (!roomData || !currentRoomCode) return;
+            const sec = parseInt(val);
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, { autoInterval: sec });
+                showToast(`已調整為每 ${sec} 秒開獎（下一輪生效）`, 'info');
+            } catch (e) {}
+        };
+
+        window.handleUpdateAutoPauseWinners = async (val) => {
+            if (!roomData || !currentRoomCode) return;
+            const threshold = parseInt(val);
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, { autoPauseAtWinners: threshold });
+                const msg = threshold === 0 ? '已設為不自動暫停' : `已設為前 ${threshold} 名產生後自動暫停`;
+                showToast(msg, 'info');
+            } catch (e) {}
+        };
+
+        document.addEventListener('visibilitychange', async () => {
+            if (document.visibilityState === 'visible' && currentRole === 'host' && roomData && roomData.gameMode === 'auto') {
+                if (roomData.autoRunning) {
+                    await requestWakeLock();
+                    // 喚醒補償：若已超過開獎時間，只補開 1 顆並重設下一輪倒數
+                    maybeTriggerAutoDraw();
+                }
+            }
+        });
+
         async function bootstrap() {
             try {
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -755,6 +1107,11 @@
                     hostUid: currentUser.uid,
                     status: 'PLAYING',
                     isLocked: false,
+                    gameMode: document.getElementById('host-game-mode').value,
+                    autoInterval: parseInt(document.getElementById('host-auto-interval').value),
+                    autoPauseAtWinners: parseInt(document.getElementById('host-auto-pause-winners').value),
+                    autoRunning: false,
+                    nextDrawAt: null,
                     settings: { gridSize, winLines, maxPlayers, markMode, maxNum },
                     pool,
                     drawnHistory: [],
@@ -782,6 +1139,7 @@
             const code = document.getElementById('join-code').value.trim();
             if (!/^\d{4}$/.test(code)) return showToast("請先在上方輸入 4 位數房間代碼", "warn");
 
+            startAutoUiTimer();
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
             try {
                 const snap = await getDoc(roomRef);
@@ -887,6 +1245,8 @@
             if (unsubRoom) unsubRoom();
             if (unsubPlayers) unsubPlayers();
             if (unsubReactions) unsubReactions();
+            stopAutoUiTimer();
+            releaseWakeLock();
 
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
             unsubRoom = onSnapshot(roomRef, (snap) => {
@@ -946,6 +1306,23 @@
                                 showToast(`🎉 ${p.nickname} 賓果連線成功！`, 'success');
                             }
                         });
+                    }
+
+                    // 自動暫停門檻檢查（使用 >= 防止多人同時達標錯過門檻）
+                    const pauseThreshold = roomData.autoPauseAtWinners || 0;
+                    if (
+                        currentRole === 'host' &&
+                        roomData.gameMode === 'auto' &&
+                        roomData.autoRunning &&
+                        pauseThreshold > 0 &&
+                        currentBingoPlayers.length >= pauseThreshold
+                    ) {
+                        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                        updateDoc(roomRef, { autoRunning: false, nextDrawAt: null }).then(() => {
+                            releaseWakeLock();
+                            const label = pauseThreshold === 1 ? '第 1 名' : `前 ${pauseThreshold} 名`;
+                            showToast(`🏆 ${label}得主已誕生，自動抽號已暫停！`, 'warn');
+                        }).catch(() => {});
                     }
                 }
 
@@ -1200,6 +1577,35 @@
                 }
             }
             document.getElementById('host-current-ball').textContent = roomData.lastDrawn ?? '--';
+
+            const autoCtrl = document.getElementById('host-auto-control');
+            if (autoCtrl) {
+                if (roomData.gameMode === 'auto') {
+                    autoCtrl.classList.remove('hidden');
+                    const running = !!roomData.autoRunning;
+                    const badge = document.getElementById('host-auto-status-badge');
+                    const hint = document.getElementById('host-auto-hint');
+                    const toggleBtn = document.getElementById('btn-toggle-auto');
+                    document.getElementById('host-live-auto-interval').value = String(roomData.autoInterval || 10);
+                    document.getElementById('host-live-auto-pause').value = String(roomData.autoPauseAtWinners || 0);
+                    if (running) {
+                        badge.className = 'text-xs font-black px-2.5 py-1 rounded-full bg-emerald-400/25 text-emerald-300 border border-emerald-400/50 animate-pulse';
+                        badge.textContent = '自動抽號中';
+                        hint.classList.remove('hidden');
+                        toggleBtn.className = 'w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5';
+                        toggleBtn.innerHTML = '<i class="fa-solid fa-pause"></i> 暫停自動抽號';
+                    } else {
+                        badge.className = 'text-xs font-black px-2.5 py-1 rounded-full bg-slate-700 text-slate-200';
+                        badge.textContent = '自動抽號已暫停';
+                        hint.classList.add('hidden');
+                        toggleBtn.className = 'w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5';
+                        toggleBtn.innerHTML = '<i class="fa-solid fa-play"></i> 開始 / 繼續自動抽號';
+                    }
+                    updateAutoCountdownUI();
+                } else {
+                    autoCtrl.classList.add('hidden');
+                }
+            }
             document.getElementById('host-remaining-text').textContent = `剩餘號碼：${roomData.pool.length} 顆`;
             document.getElementById('host-drawn-count').textContent = `${roomData.drawnHistory.length} 顆`;
 
