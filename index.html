@@ -939,6 +939,8 @@
         let lastNotifiedTurnKey = null;
         let dismissedTurnKey = null;
         let lastSeenRound = null;
+            lastAutoRunning = null;
+        let lastAutoRunning = null;
         let titleBlinkTimer = null;
         const ORIGINAL_DOC_TITLE = document.title;
 
@@ -1150,8 +1152,11 @@
                     if (!running) {
                         const threshold = roomData.autoPauseAtWinners || 0;
                         const winnerCount = getLivePlayersList().filter(p => p.isBingo).length;
+                        const isRevAuto = roomData.settings?.winRule === 'reverse';
                         if (threshold > 0 && winnerCount >= threshold) {
-                            pStatus.innerHTML = `<i class="fa-solid fa-trophy mr-1"></i>前 ${threshold} 名已誕生，暫停開獎`;
+                            pStatus.innerHTML = isRevAuto
+                                ? `<i class="fa-solid fa-skull mr-1 text-rose-400"></i>前 ${threshold} 位已出局，暫停開獎`
+                                : `<i class="fa-solid fa-trophy mr-1"></i>前 ${threshold} 名已誕生，暫停開獎`;
                         } else if ((roomData.pool || []).length === 0) {
                             pStatus.innerHTML = `<i class="fa-solid fa-flag-checkered mr-1"></i>所有號碼已開出`;
                         } else {
@@ -1779,7 +1784,18 @@
             }
 
             if (!running) {
-                statusEl.innerHTML = `<i class="fa-solid fa-pause mr-1"></i>主控者尚未開始／已暫停`;
+                const threshold = roomData.autoPauseAtWinners || 0;
+                const winnerCount = getLivePlayersList().filter(p => p.isBingo).length;
+                const isRevTurn = roomData.settings?.winRule === 'reverse';
+                if (threshold > 0 && winnerCount >= threshold) {
+                    statusEl.innerHTML = isRevTurn
+                        ? `<i class="fa-solid fa-skull mr-1 text-rose-400"></i>前 ${threshold} 位已出局，暫停開獎`
+                        : `<i class="fa-solid fa-trophy mr-1 text-amber-300"></i>前 ${threshold} 名已誕生，暫停開獎`;
+                } else if ((roomData.pool || []).length === 0) {
+                    statusEl.innerHTML = `<i class="fa-solid fa-flag-checkered mr-1"></i>所有號碼已開出`;
+                } else {
+                    statusEl.innerHTML = `<i class="fa-solid fa-pause mr-1"></i>主控者尚未開始／已暫停`;
+                }
                 textEl.textContent = '--';
                 textEl.classList.remove('countdown-urgent');
                 barEl.style.width = '0%';
@@ -2228,7 +2244,20 @@
                 lastSeenDrawnCount = newCount;
                 lastSeenSealedCount = newSealedCount;
 
+                const prevRunning = lastAutoRunning;
+                lastAutoRunning = !!newData.autoRunning;
                 roomData = newData;
+                if (prevRunning === true && newData.autoRunning === false) {
+                    const threshold = newData.autoPauseAtWinners || 0;
+                    const isRev = newData.settings?.winRule === 'reverse';
+                    const winnerCount = getLivePlayersList().filter(p => p.isBingo).length;
+                    if (threshold > 0 && winnerCount >= threshold) {
+                        const label = threshold === 1 ? (isRev ? '第 1 位' : '第 1 名') : (isRev ? `前 ${threshold} 位` : `前 ${threshold} 名`);
+                        showToast(isRev ? `⚠️ ${label}已出局，已自動暫停開獎！` : `🏆 ${label}得主已誕生，已自動暫停開獎！`, 'warn');
+                    } else if ((newData.pool || []).length === 0) {
+                        showToast('所有號碼已全數開出，開獎已停止！', 'info');
+                    }
+                }
                 checkAndTriggerAutoPause('room_update');
                 renderHostUI();
                 renderAudienceUI();
