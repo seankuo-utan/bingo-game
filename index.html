@@ -192,7 +192,7 @@
                                 <select id="host-game-mode" onchange="toggleAutoModeSettings()" class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
                                     <option value="classic" selected>經典主持控盤（手動按抽號）</option>
                                     <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
-                                    <option value="turn_random">輪流抽號制（超時自動代抽）</option>
+                                    <option value="turn_random">輪流自訂或隨機號碼制（超時自動代抽）</option>
                                     <option value="turn_pick">輪流自選制（開號 / 封印 / 解封 三選一）</option>
                                 </select>
                             </div>
@@ -425,10 +425,20 @@
                 <div class="w-full h-2 bg-slate-900/70 rounded-full overflow-hidden">
                     <div id="player-turn-progress" class="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100" style="width: 0%"></div>
                 </div>
-                <!-- 輪流抽號：輪到自己時顯示超大按鈕 -->
-                <button id="btn-player-turn-draw" onclick="handlePlayerTurnDraw()" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-black text-base shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-dice"></i> 輪到你了！點擊隨機抽號
-                </button>
+                <!-- 輪流自訂或隨機號碼：輪到自己時可輸入號碼、點選盤面，或一鍵隨機抽號 -->
+                <div id="btn-player-turn-draw" class="hidden space-y-2">
+                    <div class="text-xs font-bold text-amber-300 text-center">輪到你了！可輸入號碼、點擊盤面，或直接隨機抽號</div>
+                    <div class="flex gap-2">
+                        <input id="player-turn-custom-input" type="number" min="1" placeholder="輸入號碼..."
+                            class="flex-1 px-3 py-2.5 rounded-xl bg-slate-900/70 border border-amber-400/50 text-white text-sm font-bold placeholder:text-slate-500 focus:outline-none focus:border-amber-300">
+                        <button onclick="handlePlayerTurnCustomDraw()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-sm font-black shadow-lg active:scale-95 transition shrink-0">
+                            確定開出
+                        </button>
+                    </div>
+                    <button onclick="handlePlayerTurnDraw()" class="w-full py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-sm font-black active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-dice"></i> 隨機抽號開獎
+                    </button>
+                </div>
                 <!-- 輪流自選：輪到自己時顯示模式切換（開號 / 封印 / 解封） -->
                 <div id="player-turn-pick-controls" class="hidden space-y-2.5">
                     <div id="player-turn-pick-guide" class="text-xs font-bold text-emerald-300 text-center">輪到你了！請點擊下方盤面 1 格未開出號碼</div>
@@ -567,7 +577,7 @@
                     <select id="restart-game-mode" onchange="toggleRestartAutoOptions()" class="w-full px-2.5 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-bold text-white">
                         <option value="classic">經典主持控盤（手動按抽號）</option>
                         <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
-                        <option value="turn_random">輪流抽號制（超時自動代抽）</option>
+                        <option value="turn_random">輪流自訂或隨機號碼制（超時自動代抽）</option>
                         <option value="turn_pick">輪流自選制（開號 / 封印 / 解封 三選一）</option>
                     </select>
                 </div>
@@ -631,11 +641,23 @@
             <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-3xl shadow-lg animate-bounce">🎲</div>
             <div>
                 <h3 class="text-2xl font-black text-amber-300">輪到你了！</h3>
-                <p id="modal-your-turn-countdown" class="text-sm font-bold text-slate-200 mt-1">請在 -- 秒內點擊抽號</p>
+                <p id="modal-your-turn-countdown" class="text-sm font-bold text-slate-200 mt-1">請在 -- 秒內選擇自訂或隨機號碼</p>
             </div>
-            <button onclick="handlePlayerTurnDraw()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white font-black text-xl shadow-lg shadow-orange-500/40 active:scale-95 transition">
-                🎲 點擊隨機抽號
-            </button>
+            <div class="space-y-2.5">
+                <input id="modal-your-turn-custom-input" type="number" min="1" placeholder="輸入 1 ～ 上限的未開出號碼"
+                    class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-amber-400/60 text-center text-xl font-black text-amber-300 placeholder:text-slate-500 placeholder:text-sm focus:outline-none focus:border-amber-300">
+                <button onclick="handlePlayerTurnCustomDraw('modal')" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white font-black text-base shadow-lg shadow-orange-500/40 active:scale-95 transition">
+                    確認開出此號碼
+                </button>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                    <div class="flex-1 h-px bg-white/10"></div>
+                    <span>或</span>
+                    <div class="flex-1 h-px bg-white/10"></div>
+                </div>
+                <button onclick="handlePlayerTurnDraw()" class="w-full py-3 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-black text-base active:scale-95 transition flex items-center justify-center gap-2">
+                    🎲 隨機抽號開獎
+                </button>
+            </div>
             <button onclick="dismissYourTurnModal()" class="text-xs text-slate-400 hover:text-white underline underline-offset-4">先關閉視窗看盤面</button>
         </div>
     </div>
@@ -1165,7 +1187,7 @@
                 }
                 await updateDoc(roomRef, updates);
                 await requestWakeLock();
-                const label = roomData.gameMode === 'auto' ? '自動抽號' : roomData.gameMode === 'turn_random' ? '輪流抽號' : '輪流自選';
+                const label = roomData.gameMode === 'auto' ? '自動抽號' : roomData.gameMode === 'turn_random' ? '輪流自訂或隨機號碼' : '輪流自選';
                 showToast(`已開始${label}（每回合 ${intervalSec} 秒）`, 'success');
             } catch (e) {
                 showToast('啟動自動抽號失敗', 'error');
@@ -1422,6 +1444,31 @@
             await executeTurnAction('draw', null);
         };
 
+        window.handlePlayerTurnCustomDraw = async (source = 'panel') => {
+            if (!isMyTurn() || roomData?.gameMode !== 'turn_random') return showToast('還沒輪到你喔！', 'warn');
+            const inputId = source === 'modal' ? 'modal-your-turn-custom-input' : 'player-turn-custom-input';
+            const input = document.getElementById(inputId);
+            const num = parseInt(input?.value);
+            if (!roomData) return;
+            if (isNaN(num) || num < 1 || num > roomData.settings.maxNum) {
+                return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, 'warn');
+            }
+            if ((roomData.sealedNumbers || []).includes(num)) {
+                return showToast(`🚫 號碼 ${num} 已被永久封印！`, 'error');
+            }
+            if ((roomData.drawnHistory || []).includes(num)) {
+                return showToast(`號碼 ${num} 已經開出囉！`, 'warn');
+            }
+            if (input) input.value = '';
+            const otherId = source === 'modal' ? 'player-turn-custom-input' : 'modal-your-turn-custom-input';
+            const other = document.getElementById(otherId);
+            if (other) other.value = '';
+            const m = document.getElementById('modal-your-turn');
+            if (m) m.classList.add('hidden');
+            await executeTurnAction('draw', num);
+            showToast(`已開出你選擇的號碼 ${num}！`, 'success');
+        };
+
         function updateTurnCountdownUI() {
             if (!roomData) return;
             const mode = roomData.gameMode;
@@ -1498,7 +1545,7 @@
             } else {
                 statusEl.innerHTML = mine
                     ? `<i class="fa-solid fa-star mr-1 text-yellow-300"></i>輪到你了！請快操作`
-                    : `<i class="fa-solid fa-user-clock mr-1"></i>輪到 <b>${curName}</b> ${mode === 'turn_pick' ? '自選中' : '抽號中'}`;
+                    : `<i class="fa-solid fa-user-clock mr-1"></i>輪到 <b>${curName}</b> ${mode === 'turn_pick' ? '自選中' : '選號/抽號中'}`;
                 textEl.textContent = `${remainingSec.toFixed(1)} 秒`;
                 barEl.style.width = `${pct}%`;
             }
@@ -1508,7 +1555,7 @@
                 pickCtrl.classList.add('hidden');
                 if (yourTurnModal && dismissedTurnKey !== turnKey && remainingMs > 0) {
                     yourTurnModal.classList.remove('hidden');
-                    if (yourTurnCd) yourTurnCd.textContent = `請在 ${remainingSec.toFixed(1)} 秒內點擊抽號`;
+                    if (yourTurnCd) yourTurnCd.textContent = `請在 ${remainingSec.toFixed(1)} 秒內輸入自訂或隨機抽號`;
                 } else if (yourTurnModal) {
                     yourTurnModal.classList.add('hidden');
                 }
@@ -2108,6 +2155,20 @@
             const marked = JSON.parse(p.marked);
             const cellNum = board[idx];
             const sealed = roomData.sealedNumbers || [];
+
+            // 輪流自訂號碼制：輪到自己時可直接點選盤面上未開出且未封印的格子
+            if (roomData.gameMode === 'turn_random' && isMyTurn()) {
+                if (sealed.includes(cellNum)) {
+                    return showToast(`🚫 號碼 ${cellNum} 已經被封印了，請選別格！`, 'error');
+                }
+                if (roomData.drawnHistory.includes(cellNum)) {
+                    return showToast(`號碼 ${cellNum} 已經開出囉，請選未開出的號碼！`, 'warn');
+                }
+                const m = document.getElementById('modal-your-turn');
+                if (m) m.classList.add('hidden');
+                await executeTurnAction('draw', cellNum);
+                return showToast(`已開出你選擇的號碼 ${cellNum}！`, 'success');
+            }
 
             // 輪流自選制：開出限表格內未開出未封印；封印／解除封印可任選
             if (roomData.gameMode === 'turn_pick' && isMyTurn()) {
