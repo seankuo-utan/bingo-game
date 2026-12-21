@@ -1729,20 +1729,21 @@
                         });
                     }
 
-                    // 自動暫停門檻檢查（使用 >= 防止多人同時達標錯過門檻）
+                    // 自動暫停門檻檢查（支援 auto / turn_random / turn_pick，使用 >= 防止多人同時達標錯過門檻）
                     const pauseThreshold = roomData.autoPauseAtWinners || 0;
+                    const isAutoOrTurn = roomData.gameMode === 'auto' || roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick';
                     if (
                         currentRole === 'host' &&
-                        roomData.gameMode === 'auto' &&
+                        isAutoOrTurn &&
                         roomData.autoRunning &&
                         pauseThreshold > 0 &&
                         currentBingoPlayers.length >= pauseThreshold
                     ) {
                         const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
-                        updateDoc(roomRef, { autoRunning: false, nextDrawAt: null }).then(() => {
+                        updateDoc(roomRef, { autoRunning: false, nextDrawAt: null, turnDeadline: null }).then(() => {
                             releaseWakeLock();
                             const label = pauseThreshold === 1 ? '第 1 名' : `前 ${pauseThreshold} 名`;
-                            showToast(`🏆 ${label}得主已誕生，自動抽號已暫停！`, 'warn');
+                            showToast(`🏆 ${label}得主已誕生，已自動暫停！`, 'warn');
                         }).catch(() => {});
                     }
                 }
