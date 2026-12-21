@@ -760,34 +760,56 @@
         // =========================================
         let audioCtx = null;
         let isMuted = localStorage.getItem('bingo_muted') === '1';
+        let audioUnlocked = false;
 
         function ensureAudio() {
-            if (!audioCtx) {
-                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-                if (AudioContextClass) audioCtx = new AudioContextClass();
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return null;
+            if (!audioCtx || audioCtx.state === 'closed') {
+                audioCtx = new AudioContextClass();
+                audioUnlocked = false;
             }
-            if (audioCtx && audioCtx.state === 'suspended') {
+            if (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted') {
                 audioCtx.resume().catch(() => {});
             }
+            // iOS / Android 解鎖靜音緩衝：確保第一次觸控後音訊硬體真正就緒
+            if (!audioUnlocked && audioCtx.state === 'running') {
+                try {
+                    const buf = audioCtx.createBuffer(1, 1, 22050);
+                    const src = audioCtx.createBufferSource();
+                    src.buffer = buf;
+                    src.connect(audioCtx.destination);
+                    src.start(0);
+                    audioUnlocked = true;
+                } catch (e) {}
+            }
+            return audioCtx;
         }
 
         function playTone(freq, type = 'sine', duration = 0.15, volume = 0.15, delay = 0) {
             if (isMuted) return;
-            ensureAudio();
-            if (!audioCtx) return;
-            try {
-                const now = audioCtx.currentTime + delay;
-                const osc = audioCtx.createOscillator();
-                const gain = audioCtx.createGain();
-                osc.type = type;
-                osc.frequency.setValueAtTime(freq, now);
-                gain.gain.setValueAtTime(volume, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-                osc.connect(gain);
-                gain.connect(audioCtx.destination);
-                osc.start(now);
-                osc.stop(now + duration);
-            } catch (e) {}
+            const ctx = ensureAudio();
+            if (!ctx) return;
+            const schedule = () => {
+                try {
+                    const now = ctx.currentTime + delay;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, now);
+                    gain.gain.setValueAtTime(volume, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + duration);
+                } catch (e) {}
+            };
+            if (ctx.state === 'running') {
+                schedule();
+            } else {
+                ctx.resume().then(schedule).catch(() => {});
+            }
         }
 
         const SoundFX = {
@@ -876,8 +898,12 @@
             }
         };
 
-        // 在使用者第一次點擊頁面時解鎖瀏覽器音訊限制
-        document.addEventListener('pointerdown', ensureAudio, { once: true });
+        // 持續在互動時檢查並喚醒音訊（避免接電話或切換 App 後被瀏覽器中斷且無法恢復）
+        ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(evt => {
+            document.addEventListener(evt, () => {
+                if (!isMuted) ensureAudio();
+            }, { passive: true });
+        });
         updateMuteUI();
 
         // =========================================
@@ -901,9 +927,11 @@
         let knownBingoPlayerIds = null;
         let autoUiTimer = null;
         let autoDrawBusy = false;
+        let autoDrawBusyAt = 0;
         let wakeLockSentinel = null;
         let turnPickAction = 'draw';
         let turnActionBusy = false;
+        let turnActionBusyAt = 0;
         let lastNotifiedTurnKey = null;
         let dismissedTurnKey = null;
         let lastSeenRound = null;
@@ -1143,12 +1171,16 @@
         async function maybeTriggerAutoDraw() {
             if (!roomData || !currentUser || !currentRoomCode) return;
             if (roomData.gameMode !== 'auto' || !roomData.autoRunning) return;
+            if (autoDrawBusy && Date.now() - autoDrawBusyAt > 5000) {
+                autoDrawBusy = false; // 超過 5 秒自動解鎖，防止斷線或接電話導致卡死
+            }
             if (autoDrawBusy || !roomData.nextDrawAt) return;
             const isHostTrigger = currentRole === 'host' && roomData.hostUid === currentUser.uid && Date.now() >= roomData.nextDrawAt;
             const isAnyPlayerBackup = currentRole === 'player' && Date.now() >= roomData.nextDrawAt + 1500;
             if (!isHostTrigger && !isAnyPlayerBackup) return;
 
             autoDrawBusy = true;
+            autoDrawBusyAt = Date.now();
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
             try {
                 let pickedNum = null;
@@ -1303,19 +1335,59 @@
             } catch (e) {}
         };
 
-        document.addEventListener('visibilitychange', async () => {
-            if (document.visibilityState === 'visible' && currentRole === 'host' && roomData && roomData.autoRunning) {
-                if (roomData.gameMode === 'auto') {
-                    await requestWakeLock();
-                    // 喚醒補償：若已超過開獎時間，只補開 1 顆並重設下一輪倒數
-                    maybeTriggerAutoDraw();
-                } else if (roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') {
-                    await requestWakeLock();
-                    if (roomData.turnDeadline && Date.now() >= roomData.turnDeadline) {
-                        executeTurnAction('draw', null, true);
+        let recoverBusy = false;
+        async function recoverFromBackground() {
+            if (recoverBusy || !currentRoomCode) return;
+            recoverBusy = true;
+            try {
+                // 1. 解除可能因背景休眠卡住的鎖
+                if (autoDrawBusy && Date.now() - autoDrawBusyAt > 3000) autoDrawBusy = false;
+                if (turnActionBusy && Date.now() - turnActionBusyAt > 3000) turnActionBusy = false;
+
+                // 2. 喚醒音效引擎
+                if (!isMuted) ensureAudio();
+
+                // 3. 主動拉取最新房間狀態（避免 WebSocket 剛恢復時畫面停在舊狀態）
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                const snap = await getDoc(roomRef);
+                if (snap.exists()) {
+                    roomData = snap.data();
+                    renderHostUI();
+                    renderAudienceUI();
+                    renderPlayerUI();
+                    updateAutoCountdownUI();
+                    updateTurnCountdownUI();
+                    if (currentRole === 'player') {
+                        await syncPlayerAutoMark();
                     }
                 }
+
+                // 4. 若遊戲正在倒數中，無論主控或玩家都檢查是否需要補開／補換回合
+                if (roomData && roomData.autoRunning) {
+                    if (currentRole === 'host') await requestWakeLock();
+                    if (roomData.gameMode === 'auto') {
+                        maybeTriggerAutoDraw();
+                    } else if (roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') {
+                        if (roomData.turnDeadline && Date.now() >= roomData.turnDeadline) {
+                            executeTurnAction('draw', null, true);
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('Recover from background error:', e);
+            } finally {
+                setTimeout(() => { recoverBusy = false; }, 600);
             }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') recoverFromBackground();
+        });
+        window.addEventListener('pageshow', () => recoverFromBackground());
+        window.addEventListener('focus', () => recoverFromBackground());
+        window.addEventListener('online', () => {
+            showToast('網路已恢復，正在同步最新進度...', 'info');
+            recoverFromBackground();
         });
 
         window.dismissYourTurnModal = () => {
@@ -1482,8 +1554,13 @@
         }
 
         async function executeTurnAction(action, pickedNumber = null, isTimeout = false) {
-            if (!roomData || !currentRoomCode || turnActionBusy) return;
+            if (!roomData || !currentRoomCode) return;
+            if (turnActionBusy && Date.now() - turnActionBusyAt > 5000) {
+                turnActionBusy = false; // 超過 5 秒自動解鎖，防止卡死
+            }
+            if (turnActionBusy) return;
             turnActionBusy = true;
+            turnActionBusyAt = Date.now();
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
             try {
                 await runTransaction(db, async (tx) => {
