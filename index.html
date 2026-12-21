@@ -1139,7 +1139,6 @@
             const code = document.getElementById('join-code').value.trim();
             if (!/^\d{4}$/.test(code)) return showToast("請先在上方輸入 4 位數房間代碼", "warn");
 
-            startAutoUiTimer();
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
             try {
                 const snap = await getDoc(roomRef);
@@ -1247,6 +1246,7 @@
             if (unsubReactions) unsubReactions();
             stopAutoUiTimer();
             releaseWakeLock();
+            startAutoUiTimer();
 
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
             unsubRoom = onSnapshot(roomRef, (snap) => {
