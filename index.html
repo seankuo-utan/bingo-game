@@ -431,6 +431,7 @@
                     <span id="player-room-code-badge" class="text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300">房號 ----</span>
                     <span id="player-game-mode-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/40 text-indigo-200">經典控盤</span>
                     <span id="player-mode-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white/10 text-slate-200">自動標記</span>
+                    <span id="player-wakelock-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 border border-amber-400/40">☀️ 常亮中</span>
                 </div>
             </header>
 
@@ -902,6 +903,9 @@
         ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(evt => {
             document.addEventListener(evt, () => {
                 if (!isMuted) ensureAudio();
+                if (!wakeLockSentinel && currentRoomCode && (currentRole === 'player' || (currentRole === 'host' && roomData?.autoRunning))) {
+                    requestWakeLock();
+                }
             }, { passive: true });
         });
         updateMuteUI();
@@ -1053,13 +1057,15 @@
         }
 
         function updateWakeLockBadge() {
-            const el = document.getElementById('host-wakelock-badge');
-            if (!el) return;
-            if (wakeLockSentinel) {
-                el.classList.remove('hidden');
-            } else {
-                el.classList.add('hidden');
-            }
+            ['host-wakelock-badge', 'player-wakelock-badge'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (wakeLockSentinel) {
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
         }
 
         function getLivePlayersList() {
@@ -1364,7 +1370,7 @@
 
                 // 4. 若遊戲正在倒數中，無論主控或玩家都檢查是否需要補開／補換回合
                 if (roomData && roomData.autoRunning) {
-                    if (currentRole === 'host') await requestWakeLock();
+                    if (currentRole === 'host' || currentRole === 'player') await requestWakeLock();
                     if (roomData.gameMode === 'auto') {
                         maybeTriggerAutoDraw();
                     } else if (roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') {
@@ -2132,6 +2138,7 @@
                 localStorage.setItem('bingo_playerId', pid);
                 subscribeRoom(code);
                 switchView('player');
+                requestWakeLock();
                 showToast(`歡迎加入房號 ${code}！`, 'success');
             } catch (err) {
                 console.error(err);
@@ -2180,7 +2187,11 @@
             if (unsubPlayers) unsubPlayers();
             if (unsubReactions) unsubReactions();
             stopAutoUiTimer();
-            releaseWakeLock();
+            if (currentRole === 'player') {
+                requestWakeLock();
+            } else {
+                releaseWakeLock();
+            }
             startAutoUiTimer();
 
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
