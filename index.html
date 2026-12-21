@@ -411,8 +411,9 @@
                         <i class="fa-solid fa-right-from-bracket"></i>退出
                     </button>
                     <div>
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
                             <span id="player-room-code-badge" class="text-xs font-black px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300">房號 ----</span>
+                            <span id="player-game-mode-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/40 text-indigo-200">經典控盤</span>
                             <span id="player-mode-badge" class="text-[11px] text-slate-300">自動標記</span>
                         </div>
                         <div id="player-nickname-display" class="font-bold text-base leading-tight mt-0.5">玩家</div>
@@ -2553,6 +2554,14 @@
             const evalRes = evaluateBoard(board, marked, g, roomData.settings.winLines, roomData.sealedNumbers || []);
 
             document.getElementById('player-room-code-badge').textContent = `房號 ${roomData.roomCode}`;
+            const gameModeLabels = {
+                classic: '經典控盤',
+                auto: '自動隨機抽號',
+                turn_random: '輪流自訂或隨機號碼',
+                turn_pick: '輪流自選（開/封/解）'
+            };
+            const gmBadge = document.getElementById('player-game-mode-badge');
+            if (gmBadge) gmBadge.textContent = gameModeLabels[roomData.gameMode] || '經典控盤';
             document.getElementById('player-mode-badge').textContent = roomData.settings.markMode === 'auto' ? '自動標記' : '手動標記';
             document.getElementById('player-nickname-display').textContent = p.nickname;
             document.getElementById('player-lines-count').textContent = evalRes.completedLines;
