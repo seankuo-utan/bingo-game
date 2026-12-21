@@ -412,23 +412,25 @@
 
         <!-- 3. 玩家單手遊玩介面 -->
         <div id="view-player" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto p-3 pb-24">
-            <header class="glass rounded-2xl p-3 pr-14 flex items-center justify-between gap-2 mb-3">
-                <div class="flex items-center gap-2.5">
-                    <button onclick="confirmLeaveRoom()" class="px-2.5 h-9 rounded-xl bg-white/10 hover:bg-rose-500/30 border border-white/15 flex items-center gap-1.5 text-xs font-bold text-slate-200 shrink-0 transition" title="退出房間">
-                        <i class="fa-solid fa-right-from-bracket"></i>退出
-                    </button>
-                    <div>
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span id="player-room-code-badge" class="text-xs font-black px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300">房號 ----</span>
-                            <span id="player-game-mode-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/40 text-indigo-200">經典控盤</span>
-                            <span id="player-mode-badge" class="text-[11px] text-slate-300">自動標記</span>
-                        </div>
-                        <div id="player-nickname-display" class="font-bold text-base leading-tight mt-0.5">玩家</div>
+            <header class="glass rounded-2xl p-3 pr-14 mb-3 space-y-2">
+                <!-- 第一列：退出、玩家暱稱、連線進度 -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button onclick="confirmLeaveRoom()" class="px-2.5 h-8 rounded-xl bg-white/10 hover:bg-rose-500/30 border border-white/15 flex items-center gap-1 text-xs font-bold text-slate-200 shrink-0 transition" title="退出房間">
+                            <i class="fa-solid fa-right-from-bracket"></i>退出
+                        </button>
+                        <div id="player-nickname-display" class="font-black text-base truncate">玩家</div>
+                    </div>
+                    <div class="px-2.5 py-1 rounded-xl bg-slate-900/60 border border-white/10 flex items-baseline gap-1.5 shrink-0">
+                        <span class="text-[10px] text-slate-300 font-bold">連線</span>
+                        <span class="text-base font-black text-emerald-400 leading-none"><span id="player-lines-count">0</span> / <span id="player-target-lines">3</span></span>
                     </div>
                 </div>
-                <div class="text-right">
-                    <div class="text-[11px] text-slate-300">已連線 / 目標</div>
-                    <div class="text-lg font-black text-emerald-400"><span id="player-lines-count">0</span> / <span id="player-target-lines">3</span></div>
+                <!-- 第二列：房號、遊戲模式、標記模式（整齊橫向排列不擠壓） -->
+                <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-white/10">
+                    <span id="player-room-code-badge" class="text-[11px] font-black px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300">房號 ----</span>
+                    <span id="player-game-mode-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/30 border border-indigo-400/40 text-indigo-200">經典控盤</span>
+                    <span id="player-mode-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-white/10 text-slate-200">自動標記</span>
                 </div>
             </header>
 
@@ -493,6 +495,14 @@
                         </button>
                         <button id="btn-pick-mode-unseal" onclick="setTurnPickAction('unseal')" class="py-2 rounded-xl text-[11px] font-black bg-white/10 text-sky-200 border border-sky-400/40 transition">
                             <i class="fa-solid fa-lock-open mr-1"></i>解除封印
+                        </button>
+                    </div>
+                    <!-- 開出號碼：支援輸入盤面外任意未開出數字（反向賓果必備） -->
+                    <div id="player-pick-draw-box" class="flex gap-2">
+                        <input id="player-pick-draw-input" type="number" min="1" placeholder="輸入任一未開出號碼（含盤面外）..."
+                            class="flex-1 px-3 py-2 rounded-xl bg-slate-900/70 border border-emerald-400/50 text-emerald-200 text-xs font-bold placeholder:text-slate-500 focus:outline-none focus:border-emerald-300">
+                        <button onclick="handlePlayerPickDrawInput()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black transition shrink-0">
+                            確定開出
                         </button>
                     </div>
                     <!-- 永久封印：支援輸入表格外任意數字 -->
@@ -1352,6 +1362,7 @@
             const sealBtn = document.getElementById('btn-pick-mode-seal');
             const unsealBtn = document.getElementById('btn-pick-mode-unseal');
             const guideEl = document.getElementById('player-turn-pick-guide');
+            const drawBox = document.getElementById('player-pick-draw-box');
             const sealBox = document.getElementById('player-pick-seal-box');
             const unsealBox = document.getElementById('player-pick-unseal-box');
             if (!drawBtn || !sealBtn || !unsealBtn) return;
@@ -1366,12 +1377,13 @@
                 ? 'py-2 rounded-xl text-[11px] font-black bg-sky-400 text-slate-950 transition'
                 : 'py-2 rounded-xl text-[11px] font-black bg-white/10 text-sky-200 border border-sky-400/40 transition';
 
+            if (drawBox) drawBox.classList.toggle('hidden', action !== 'draw');
             if (sealBox) sealBox.classList.toggle('hidden', action !== 'seal');
             if (unsealBox) unsealBox.classList.toggle('hidden', action !== 'unseal');
             if (guideEl) {
                 if (action === 'draw') {
                     guideEl.className = 'text-xs font-bold text-emerald-300 text-center';
-                    guideEl.textContent = '請點擊下方自己盤面 1 格未開出且未封印的號碼';
+                    guideEl.textContent = '輸入任意號碼（含盤面外），或直接點擊下方盤面';
                 } else if (action === 'seal') {
                     guideEl.className = 'text-xs font-bold text-rose-300 text-center';
                     guideEl.textContent = '輸入任意號碼封印（含盤面外），或直接點下方盤面';
@@ -1395,6 +1407,25 @@
                 ).join('');
             }
         }
+
+        window.handlePlayerPickDrawInput = async () => {
+            if (!isMyTurn() || roomData?.gameMode !== 'turn_pick') return showToast('還沒輪到你喔！', 'warn');
+            const input = document.getElementById('player-pick-draw-input');
+            const num = parseInt(input?.value);
+            if (!roomData) return;
+            if (isNaN(num) || num < 1 || num > roomData.settings.maxNum) {
+                return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, 'warn');
+            }
+            if ((roomData.sealedNumbers || []).includes(num)) {
+                return showToast(`🚫 號碼 ${num} 已被永久封印，無法開出！`, 'error');
+            }
+            if ((roomData.drawnHistory || []).includes(num)) {
+                return showToast(`號碼 ${num} 已經開出囉！`, 'warn');
+            }
+            if (input) input.value = '';
+            await executeTurnAction('draw', num);
+            showToast(`已選擇開出號碼 ${num}！`, 'success');
+        };
 
         window.handlePlayerPickSealInput = async () => {
             if (!isMyTurn() || roomData?.gameMode !== 'turn_pick') return showToast('還沒輪到你喔！', 'warn');
