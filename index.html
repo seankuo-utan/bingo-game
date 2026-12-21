@@ -1153,7 +1153,7 @@
 
             if (isCurrentlyRunning) {
                 try {
-                    await updateDoc(roomRef, { autoRunning: false, nextDrawAt: null });
+                    await updateDoc(roomRef, { autoRunning: false, nextDrawAt: null, turnDeadline: null });
                     await releaseWakeLock();
                     showToast('已暫停自動抽號', 'warn');
                 } catch (e) {
@@ -1850,12 +1850,16 @@
                         bingoAt: evalRes.isBingo ? Date.now() : null,
                         updatedAt: Date.now()
                     });
-                    // 若為輪流模式，將新玩家加入 turnOrder 隊尾
+                    // 若為輪流模式，透過交易安全將新玩家加入 turnOrder 隊尾（防多人同時加入互相覆蓋）
                     if (rData.gameMode === 'turn_random' || rData.gameMode === 'turn_pick') {
-                        const existingOrder = rData.turnOrder || [];
-                        if (!existingOrder.includes(pid)) {
-                            await updateDoc(roomRef, { turnOrder: [...existingOrder, pid] });
-                        }
+                        await runTransaction(db, async (tx) => {
+                            const rSnap = await tx.get(roomRef);
+                            if (!rSnap.exists()) return;
+                            const existingOrder = rSnap.data().turnOrder || [];
+                            if (!existingOrder.includes(pid)) {
+                                tx.update(roomRef, { turnOrder: [...existingOrder, pid] });
+                            }
+                        });
                     }
                 }
 
@@ -2072,6 +2076,9 @@
             if (!roomData) return;
             if (isNaN(num) || num < 1 || num > roomData.settings.maxNum) {
                 return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, "warn");
+            }
+            if ((roomData.sealedNumbers || []).includes(num)) {
+                return showToast(`🚫 號碼 ${num} 已被永久封印，無法手動開出！請先解除封印`, "error");
             }
             if (roomData.drawnHistory.includes(num)) {
                 return showToast(`號碼 ${num} 已經開過囉！`, "warn");
@@ -2589,12 +2596,18 @@
             if (unsubRoom) unsubRoom();
             if (unsubPlayers) unsubPlayers();
             if (unsubReactions) unsubReactions();
+            stopAutoUiTimer();
+            releaseWakeLock();
             currentRoomCode = null;
             currentRole = null;
             roomData = null;
             playersMap = {};
             lastSeenDrawnCount = null;
             lastSeenSealedCount = null;
+            lastSeenRound = null;
+            lastNotifiedTurnKey = null;
+            dismissedTurnKey = null;
+            turnPickAction = 'draw';
             knownBingoPlayerIds = null;
             hasPlayedTenpaiSound = false;
             hasCelebrated = false;
