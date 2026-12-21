@@ -277,7 +277,13 @@
                                 <span id="host-wakelock-badge" class="hidden text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-400/40">☀️ 螢幕常亮中</span>
                             </div>
                             <div id="host-auto-hint" class="hidden text-[11px] font-bold text-amber-200 bg-amber-500/15 border border-amber-400/30 rounded-xl px-2.5 py-1.5">
-                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>自動抽號運作中，請保持此畫面開啟勿鎖屏
+                                <i class="fa-solid fa-triangle-exclamation mr-1"></i>運作中，請保持此畫面開啟勿鎖屏
+                            </div>
+                            <div id="host-turn-relay-box" class="hidden p-2.5 rounded-xl bg-slate-900/70 border border-amber-400/30 space-y-2">
+                                <div id="host-turn-relay-text" class="text-xs font-bold text-amber-200 text-center">接力順序載入中...</div>
+                                <button onclick="handleHostSkipTurn()" class="w-full py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-200 transition">
+                                    <i class="fa-solid fa-forward-step mr-1"></i>跳過此人／立即代抽
+                                </button>
                             </div>
                             <div>
                                 <div class="flex justify-between text-[11px] text-slate-300 mb-1">
@@ -412,6 +418,7 @@
                     <span id="player-turn-status" class="font-bold text-amber-300"><i class="fa-solid fa-users mr-1"></i>等待輪流開獎</span>
                     <span id="player-turn-countdown-text" class="font-black text-white">--</span>
                 </div>
+                <div id="player-turn-relay" class="hidden text-[11px] text-center py-1.5 px-2 rounded-xl bg-slate-900/60 border border-white/10 text-slate-200 truncate"></div>
                 <div class="w-full h-2 bg-slate-900/70 rounded-full overflow-hidden">
                     <div id="player-turn-progress" class="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100" style="width: 0%"></div>
                 </div>
@@ -527,6 +534,21 @@
         </div>
     </div>
 
+    <!-- Modal: 輪到你了！醒目抽號浮層（僅輪流抽號制輪到自己時自動彈出） -->
+    <div id="modal-your-turn" class="hidden fixed inset-0 z-[80] bg-black/65 backdrop-blur-sm flex items-center justify-center p-5">
+        <div class="glass-strong rounded-3xl p-6 max-w-xs w-full text-center border-2 border-amber-400 shadow-2xl shadow-amber-500/30 animate-pop space-y-4">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-3xl shadow-lg animate-bounce">🎲</div>
+            <div>
+                <h3 class="text-2xl font-black text-amber-300">輪到你了！</h3>
+                <p id="modal-your-turn-countdown" class="text-sm font-bold text-slate-200 mt-1">請在 -- 秒內點擊抽號</p>
+            </div>
+            <button onclick="handlePlayerTurnDraw()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white font-black text-xl shadow-lg shadow-orange-500/40 active:scale-95 transition">
+                🎲 點擊隨機抽號
+            </button>
+            <button onclick="dismissYourTurnModal()" class="text-xs text-slate-400 hover:text-white underline underline-offset-4">先關閉視窗看盤面</button>
+        </div>
+    </div>
+
     <!-- Modal: 玩家歷史開獎抽屜 -->
     <div id="modal-history" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-end justify-center" onclick="if(event.target===this) closeModal('modal-history')">
         <div class="glass-strong rounded-t-3xl p-5 w-full max-w-md max-h-[65vh] flex flex-col border-t border-white/20">
@@ -635,6 +657,12 @@
                 playTone(220, 'sawtooth', 0.25, 0.16, 0.12);
                 playTone(140, 'triangle', 0.45, 0.2, 0.26);
             },
+            // 輪到自己專屬提示音（輕快雙響鈴）
+            yourTurn() {
+                playTone(659.25, 'triangle', 0.14, 0.22, 0);     // E5
+                playTone(880.00, 'triangle', 0.16, 0.22, 0.12);  // A5
+                playTone(1046.50, 'sine', 0.30, 0.24, 0.24);     // C6
+            },
             // 賓果慶祝音效（勝利和弦）
             bingo() {
                 const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
@@ -702,6 +730,8 @@
         let wakeLockSentinel = null;
         let turnPickAction = 'draw';
         let turnActionBusy = false;
+        let lastNotifiedTurnKey = null;
+        let dismissedTurnKey = null;
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
@@ -1080,6 +1110,41 @@
             }
         });
 
+        window.dismissYourTurnModal = () => {
+            if (roomData) {
+                dismissedTurnKey = `${roomData.currentTurnIndex || 0}_${roomData.turnDeadline || 0}`;
+            }
+            const m = document.getElementById('modal-your-turn');
+            if (m) m.classList.add('hidden');
+        };
+
+        window.handleHostSkipTurn = async () => {
+            if (!roomData || currentRole !== 'host') return;
+            await executeTurnAction('draw', null);
+            showToast('已跳過此回合並自動代抽換下一位', 'info');
+        };
+
+        function getRelayHtml(mode) {
+            const order = roomData.turnOrder || [];
+            if (order.length === 0) return '目前尚無玩家加入排隊';
+            const idx = (roomData.currentTurnIndex || 0) % order.length;
+            const prevPid = order.length > 1 ? order[(idx - 1 + order.length) % order.length] : null;
+            const curPid = order[idx];
+            const nextPid = order.length > 1 ? order[(idx + 1) % order.length] : null;
+
+            const nameOf = (pid) => {
+                if (!pid) return '';
+                if (pid === currentPlayerId) return '<span class="text-amber-300 font-black">你</span>';
+                return (playersMap[pid]?.nickname) || '玩家';
+            };
+
+            const parts = [];
+            if (prevPid) parts.push(`<span class="text-slate-400">上一位：${nameOf(prevPid)}</span>`);
+            parts.push(`<span class="text-emerald-300 font-black">現在：${nameOf(curPid)}</span>`);
+            if (nextPid) parts.push(`<span class="text-slate-300">下一位：${nameOf(nextPid)}</span>`);
+            return parts.join(' <span class="opacity-50 mx-1">→</span> ');
+        }
+
         window.setTurnPickAction = (action) => {
             turnPickAction = action;
             const drawBtn = document.getElementById('btn-pick-mode-draw');
@@ -1172,6 +1237,8 @@
 
         window.handlePlayerTurnDraw = async () => {
             if (!isMyTurn()) return showToast('還沒輪到你喔！', 'warn');
+            const m = document.getElementById('modal-your-turn');
+            if (m) m.classList.add('hidden');
             await executeTurnAction('draw', null);
         };
 
@@ -1179,11 +1246,26 @@
             if (!roomData) return;
             const mode = roomData.gameMode;
             const isTurnMode = mode === 'turn_random' || mode === 'turn_pick';
+            const hostRelayBox = document.getElementById('host-turn-relay-box');
+            const hostRelayText = document.getElementById('host-turn-relay-text');
+            if (hostRelayBox && hostRelayText) {
+                if (isTurnMode && currentRole === 'host') {
+                    hostRelayBox.classList.remove('hidden');
+                    hostRelayText.innerHTML = getRelayHtml(mode);
+                } else {
+                    hostRelayBox.classList.add('hidden');
+                }
+            }
+
             const turnPanel = document.getElementById('player-turn-panel');
+            const yourTurnModal = document.getElementById('modal-your-turn');
+            const yourTurnCd = document.getElementById('modal-your-turn-countdown');
+            const relayEl = document.getElementById('player-turn-relay');
             if (!turnPanel) return;
 
             if (!isTurnMode || currentRole !== 'player') {
                 turnPanel.classList.add('hidden');
+                if (yourTurnModal) yourTurnModal.classList.add('hidden');
                 return;
             }
             turnPanel.classList.remove('hidden');
@@ -1205,6 +1287,12 @@
             const curPlayer = curPid ? playersMap[curPid] : null;
             const curName = curPlayer ? curPlayer.nickname : '玩家';
             const mine = isMyTurn();
+            const turnKey = `${roomData.currentTurnIndex || 0}_${deadline}`;
+
+            if (relayEl) {
+                relayEl.classList.remove('hidden');
+                relayEl.innerHTML = getRelayHtml(mode);
+            }
 
             if (!running) {
                 statusEl.innerHTML = `<i class="fa-solid fa-pause mr-1"></i>主控者尚未開始／已暫停`;
@@ -1212,7 +1300,15 @@
                 barEl.style.width = '0%';
                 drawBtn.classList.add('hidden');
                 pickCtrl.classList.add('hidden');
+                if (yourTurnModal) yourTurnModal.classList.add('hidden');
                 return;
+            }
+
+            // 輪到自己時觸發專屬音效與震動（每回合只觸發一次）
+            if (mine && lastNotifiedTurnKey !== turnKey) {
+                lastNotifiedTurnKey = turnKey;
+                SoundFX.yourTurn();
+                if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
             }
 
             if (remainingMs <= 0) {
@@ -1230,12 +1326,20 @@
             if (mine && mode === 'turn_random') {
                 drawBtn.classList.remove('hidden');
                 pickCtrl.classList.add('hidden');
+                if (yourTurnModal && dismissedTurnKey !== turnKey && remainingMs > 0) {
+                    yourTurnModal.classList.remove('hidden');
+                    if (yourTurnCd) yourTurnCd.textContent = `請在 ${remainingSec.toFixed(1)} 秒內點擊抽號`;
+                } else if (yourTurnModal) {
+                    yourTurnModal.classList.add('hidden');
+                }
             } else if (mine && mode === 'turn_pick') {
                 drawBtn.classList.add('hidden');
                 pickCtrl.classList.remove('hidden');
+                if (yourTurnModal) yourTurnModal.classList.add('hidden');
             } else {
                 drawBtn.classList.add('hidden');
                 pickCtrl.classList.add('hidden');
+                if (yourTurnModal) yourTurnModal.classList.add('hidden');
             }
         }
 
