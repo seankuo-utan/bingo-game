@@ -426,16 +426,31 @@
                 <button id="btn-player-turn-draw" onclick="handlePlayerTurnDraw()" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-black text-base shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
                     <i class="fa-solid fa-dice"></i> 輪到你了！點擊隨機抽號
                 </button>
-                <!-- 輪流自選：輪到自己時顯示模式切換（開號 / 封印） -->
-                <div id="player-turn-pick-controls" class="hidden space-y-2">
-                    <div class="text-xs font-bold text-emerald-300 text-center">輪到你了！請直接點擊下方盤面 1 格未開出號碼</div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button id="btn-pick-mode-draw" onclick="setTurnPickAction('draw')" class="py-2 rounded-xl text-xs font-black bg-emerald-500 text-slate-950 transition">
-                            <i class="fa-solid fa-circle-check mr-1"></i>開出此號碼
+                <!-- 輪流自選：輪到自己時顯示模式切換（開號 / 封印 / 解封） -->
+                <div id="player-turn-pick-controls" class="hidden space-y-2.5">
+                    <div id="player-turn-pick-guide" class="text-xs font-bold text-emerald-300 text-center">輪到你了！請點擊下方盤面 1 格未開出號碼</div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button id="btn-pick-mode-draw" onclick="setTurnPickAction('draw')" class="py-2 rounded-xl text-[11px] font-black bg-emerald-500 text-slate-950 transition">
+                            <i class="fa-solid fa-circle-check mr-1"></i>開出號碼
                         </button>
-                        <button id="btn-pick-mode-seal" onclick="setTurnPickAction('seal')" class="py-2 rounded-xl text-xs font-black bg-white/10 text-rose-200 border border-rose-400/40 transition">
-                            <i class="fa-solid fa-ban mr-1"></i>永久封印此號
+                        <button id="btn-pick-mode-seal" onclick="setTurnPickAction('seal')" class="py-2 rounded-xl text-[11px] font-black bg-white/10 text-rose-200 border border-rose-400/40 transition">
+                            <i class="fa-solid fa-ban mr-1"></i>永久封印
                         </button>
+                        <button id="btn-pick-mode-unseal" onclick="setTurnPickAction('unseal')" class="py-2 rounded-xl text-[11px] font-black bg-white/10 text-sky-200 border border-sky-400/40 transition">
+                            <i class="fa-solid fa-lock-open mr-1"></i>解除封印
+                        </button>
+                    </div>
+                    <!-- 永久封印：支援輸入表格外任意數字 -->
+                    <div id="player-pick-seal-box" class="hidden flex gap-2">
+                        <input id="player-pick-seal-input" type="number" min="1" placeholder="輸入任一號碼封印..."
+                            class="flex-1 px-3 py-2 rounded-xl bg-slate-900/70 border border-rose-500/40 text-rose-200 text-xs font-bold placeholder:text-slate-500 focus:outline-none focus:border-rose-400">
+                        <button onclick="handlePlayerPickSealInput()" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition shrink-0">
+                            確定封印
+                        </button>
+                    </div>
+                    <!-- 解除封印：列出全場所有已封印號碼 -->
+                    <div id="player-pick-unseal-box" class="hidden p-2.5 rounded-xl bg-slate-900/60 border border-sky-400/30">
+                        <div id="player-pick-unseal-list" class="flex flex-wrap gap-1.5 justify-center"></div>
                     </div>
                 </div>
             </div>
@@ -1149,14 +1164,77 @@
             turnPickAction = action;
             const drawBtn = document.getElementById('btn-pick-mode-draw');
             const sealBtn = document.getElementById('btn-pick-mode-seal');
-            if (!drawBtn || !sealBtn) return;
-            if (action === 'draw') {
-                drawBtn.className = 'py-2 rounded-xl text-xs font-black bg-emerald-500 text-slate-950 transition';
-                sealBtn.className = 'py-2 rounded-xl text-xs font-black bg-white/10 text-rose-200 border border-rose-400/40 transition';
-            } else {
-                drawBtn.className = 'py-2 rounded-xl text-xs font-black bg-white/10 text-emerald-200 border border-emerald-400/40 transition';
-                sealBtn.className = 'py-2 rounded-xl text-xs font-black bg-rose-500 text-white transition';
+            const unsealBtn = document.getElementById('btn-pick-mode-unseal');
+            const guideEl = document.getElementById('player-turn-pick-guide');
+            const sealBox = document.getElementById('player-pick-seal-box');
+            const unsealBox = document.getElementById('player-pick-unseal-box');
+            if (!drawBtn || !sealBtn || !unsealBtn) return;
+
+            drawBtn.className = action === 'draw'
+                ? 'py-2 rounded-xl text-[11px] font-black bg-emerald-500 text-slate-950 transition'
+                : 'py-2 rounded-xl text-[11px] font-black bg-white/10 text-emerald-200 border border-emerald-400/40 transition';
+            sealBtn.className = action === 'seal'
+                ? 'py-2 rounded-xl text-[11px] font-black bg-rose-500 text-white transition'
+                : 'py-2 rounded-xl text-[11px] font-black bg-white/10 text-rose-200 border border-rose-400/40 transition';
+            unsealBtn.className = action === 'unseal'
+                ? 'py-2 rounded-xl text-[11px] font-black bg-sky-400 text-slate-950 transition'
+                : 'py-2 rounded-xl text-[11px] font-black bg-white/10 text-sky-200 border border-sky-400/40 transition';
+
+            if (sealBox) sealBox.classList.toggle('hidden', action !== 'seal');
+            if (unsealBox) unsealBox.classList.toggle('hidden', action !== 'unseal');
+            if (guideEl) {
+                if (action === 'draw') {
+                    guideEl.className = 'text-xs font-bold text-emerald-300 text-center';
+                    guideEl.textContent = '請點擊下方自己盤面 1 格未開出且未封印的號碼';
+                } else if (action === 'seal') {
+                    guideEl.className = 'text-xs font-bold text-rose-300 text-center';
+                    guideEl.textContent = '輸入任意號碼封印（含盤面外），或直接點下方盤面';
+                } else {
+                    guideEl.className = 'text-xs font-bold text-sky-300 text-center';
+                    guideEl.textContent = '點擊下方任一已封印號碼標籤即可解除封印';
+                }
             }
+            if (action === 'unseal') renderPlayerTurnUnsealList();
+        };
+
+        function renderPlayerTurnUnsealList() {
+            const listEl = document.getElementById('player-pick-unseal-list');
+            if (!listEl || !roomData) return;
+            const sealed = roomData.sealedNumbers || [];
+            if (sealed.length === 0) {
+                listEl.innerHTML = '<span class="text-xs text-slate-400">目前場上沒有已封印的號碼</span>';
+            } else {
+                listEl.innerHTML = sealed.map(n =>
+                    `<button onclick="handlePlayerPickUnseal(${n})" class="px-3 py-1.5 rounded-full bg-sky-500/20 hover:bg-sky-500/40 border border-sky-400/60 text-sky-100 text-xs font-black flex items-center gap-1 transition"><i class="fa-solid fa-lock-open text-[10px]"></i>${n}</button>`
+                ).join('');
+            }
+        }
+
+        window.handlePlayerPickSealInput = async () => {
+            if (!isMyTurn() || roomData?.gameMode !== 'turn_pick') return showToast('還沒輪到你喔！', 'warn');
+            const input = document.getElementById('player-pick-seal-input');
+            const num = parseInt(input.value);
+            if (!roomData) return;
+            if (isNaN(num) || num < 1 || num > roomData.settings.maxNum) {
+                return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, 'warn');
+            }
+            const sealed = roomData.sealedNumbers || [];
+            if (sealed.includes(num)) {
+                return showToast(`號碼 ${num} 已經被封印囉！`, 'warn');
+            }
+            input.value = '';
+            await executeTurnAction('seal', num);
+            showToast(`已選擇永久封印號碼 ${num}！`, 'warn');
+        };
+
+        window.handlePlayerPickUnseal = async (num) => {
+            if (!isMyTurn() || roomData?.gameMode !== 'turn_pick') return showToast('還沒輪到你喔！', 'warn');
+            const sealed = roomData.sealedNumbers || [];
+            if (!sealed.includes(num)) {
+                return showToast(`號碼 ${num} 目前未被封印`, 'warn');
+            }
+            await executeTurnAction('unseal', num);
+            showToast(`已解除號碼 ${num} 的封印！`, 'success');
         };
 
         function getCurrentTurnPlayerId() {
@@ -1201,6 +1279,24 @@
                         if (sealed.includes(pickedNumber)) return;
                         const newSealed = [pickedNumber, ...sealed];
                         const newPool = pool.filter(n => n !== pickedNumber);
+                        tx.update(roomRef, {
+                            sealedNumbers: newSealed,
+                            pool: newPool,
+                            currentTurnIndex: nextIdx,
+                            turnDeadline: newPool.length > 0 ? Date.now() + intervalSec * 1000 : null,
+                            autoRunning: newPool.length > 0
+                        });
+                        return;
+                    }
+
+                    if (action === 'unseal' && pickedNumber !== null) {
+                        const sealed = d.sealedNumbers || [];
+                        if (!sealed.includes(pickedNumber)) return;
+                        const newSealed = sealed.filter(n => n !== pickedNumber);
+                        const drawn = d.drawnHistory || [];
+                        const newPool = (!drawn.includes(pickedNumber) && !pool.includes(pickedNumber))
+                            ? [...pool, pickedNumber]
+                            : pool;
                         tx.update(roomRef, {
                             sealedNumbers: newSealed,
                             pool: newPool,
@@ -1831,8 +1927,15 @@
             const cellNum = board[idx];
             const sealed = roomData.sealedNumbers || [];
 
-            // 輪流自選制：輪到自己時可直接點選「未開出且未封印」的號碼進行開出或封印
+            // 輪流自選制：開出限表格內未開出未封印；封印／解除封印可任選
             if (roomData.gameMode === 'turn_pick' && isMyTurn()) {
+                if (turnPickAction === 'unseal') {
+                    if (!sealed.includes(cellNum)) {
+                        return showToast(`號碼 ${cellNum} 目前未被封印，請點已封印號碼`, 'warn');
+                    }
+                    await executeTurnAction('unseal', cellNum);
+                    return showToast(`已解除號碼 ${cellNum} 的封印！`, 'success');
+                }
                 if (sealed.includes(cellNum)) {
                     return showToast(`🚫 號碼 ${cellNum} 已經被封印了，請選別格！`, 'error');
                 }
