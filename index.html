@@ -1108,14 +1108,30 @@
                     const newHistory = [pickedNum, ...(d.drawnHistory || [])];
                     const intervalSec = d.autoInterval || 10;
 
-                    if (newPool.length === 0) {
-                        poolEmpty = true;
+                    // 在同一個交易內即時試算是否已達暫停門檻（防止多開一顆）
+                    let shouldPauseNow = false;
+                    const pauseThreshold = d.autoPauseAtWinners || 0;
+                    if (pauseThreshold > 0 && d.settings?.markMode === 'auto') {
+                        const sealedNow = d.sealedNumbers || [];
+                        const wCount = Object.values(playersMap).filter(p => {
+                            try {
+                                const b = JSON.parse(p.board);
+                                const m = b.map(num => sealedNow.includes(num) ? 0 : (newHistory.includes(num) ? 1 : 0));
+                                return evaluateBoard(b, m, d.settings.gridSize, d.settings.winLines, sealedNow).isBingo;
+                            } catch (e) { return !!p.isBingo; }
+                        }).length;
+                        if (wCount >= pauseThreshold) shouldPauseNow = true;
+                    }
+
+                    if (newPool.length === 0 || shouldPauseNow) {
+                        if (newPool.length === 0) poolEmpty = true;
                         tx.update(roomRef, {
                             pool: newPool,
                             drawnHistory: newHistory,
                             lastDrawn: pickedNum,
                             autoRunning: false,
-                            nextDrawAt: null
+                            nextDrawAt: null,
+                            turnDeadline: null
                         });
                     } else {
                         tx.update(roomRef, {
