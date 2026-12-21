@@ -113,45 +113,39 @@
         <!-- 1. 首頁入口 -->
         <div id="view-home" class="hidden flex-1 flex flex-col items-center justify-center p-4 sm:p-6">
             <div class="w-full max-w-md">
-                <div class="text-center mb-8">
+                <div class="text-center mb-7">
                     <div class="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-2xl shadow-orange-500/30 mb-4 rotate-3">
                         <span class="text-4xl font-black text-white">B!</span>
                     </div>
                     <h1 class="text-4xl font-black tracking-tight bg-gradient-to-r from-amber-200 via-yellow-300 to-rose-300 bg-clip-text text-transparent">派對賓果</h1>
-                    <p class="text-slate-300 mt-1 font-medium">多人即時連線 • 掃碼即玩</p>
+                    <p class="text-slate-300 mt-1 font-medium">輸入房號與暱稱，立即加入遊戲</p>
                 </div>
 
-                <div class="grid grid-cols-2 gap-3 mb-5">
-                    <button id="tab-join" onclick="switchHomeTab('join')" class="py-3.5 rounded-2xl font-bold text-base transition-all bg-gradient-to-r from-amber-400 to-orange-500 text-slate-900 shadow-lg shadow-orange-500/25">
-                        <i class="fa-solid fa-gamepad mr-2"></i>加入遊戲
-                    </button>
-                    <button id="tab-host" onclick="switchHomeTab('host')" class="py-3.5 rounded-2xl font-bold text-base transition-all glass text-slate-200 hover:bg-white/15">
-                        <i class="fa-solid fa-crown mr-2"></i>建立房間
-                    </button>
-                </div>
-
+                <!-- 參加者主要操作區 -->
                 <div id="panel-join" class="glass rounded-3xl p-6 shadow-2xl">
                     <div class="space-y-4">
                         <div>
-                            <label class="block text-sm font-medium text-slate-300 mb-1.5">4 位數房間代碼</label>
+                            <label class="block text-sm font-bold text-amber-200 mb-1.5">4 位數房間代碼</label>
                             <input id="join-code" type="text" inputmode="numeric" maxlength="4" placeholder="例如：8842"
                                 class="w-full px-4 py-3.5 rounded-2xl bg-slate-900/60 border border-white/15 text-center text-2xl font-black tracking-[0.4em] text-amber-300 placeholder:text-slate-500 placeholder:tracking-normal placeholder:text-base focus:outline-none focus:border-amber-400 transition">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-slate-300 mb-1.5">你的暱稱</label>
+                            <label class="block text-sm font-bold text-slate-200 mb-1.5">你的暱稱</label>
                             <input id="join-nickname" type="text" maxlength="12" placeholder="輸入方便大家認出你的名字"
                                 class="w-full px-4 py-3.5 rounded-2xl bg-slate-900/60 border border-white/15 text-white text-center text-lg font-bold placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:border-amber-400 transition">
                         </div>
-                        <button onclick="handleJoinRoom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-lg shadow-lg shadow-emerald-500/30 active:scale-95 transition">
+                        <button onclick="handleJoinRoom()" class="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-xl shadow-lg shadow-emerald-500/30 active:scale-95 transition">
                             立即加入派對 <i class="fa-solid fa-arrow-right ml-1"></i>
-                        </button>
-                        <button onclick="handleRejoinHost()" class="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-300 text-sm font-bold transition">
-                            <i class="fa-solid fa-crown mr-1.5"></i>Host Panel
                         </button>
                     </div>
                 </div>
 
+                <!-- 主持人建立房間表單（預設收合隱藏，僅點選下方小字後展開） -->
                 <div id="panel-host" class="hidden glass rounded-3xl p-6 shadow-2xl">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-lg font-black text-amber-300"><i class="fa-solid fa-crown mr-2"></i>建立賓果房間</h2>
+                        <button onclick="switchHomeTab('join')" class="text-xs text-slate-300 hover:text-white px-2.5 py-1 rounded-lg bg-white/10">返回加入遊戲</button>
+                    </div>
                     <div class="space-y-4">
                         <div class="grid grid-cols-2 gap-3">
                             <div>
@@ -196,6 +190,13 @@
                             <i class="fa-solid fa-wand-magic-sparkles mr-2"></i>建立賓果房間
                         </button>
                     </div>
+                </div>
+
+                <!-- 主持人低調入口（縮小至不影響參加者視覺焦點） -->
+                <div class="mt-6 flex items-center justify-center gap-4 text-xs text-slate-400/80">
+                    <button onclick="switchHomeTab('host')" class="hover:text-amber-300 transition underline underline-offset-4">建立房間</button>
+                    <span class="opacity-40">|</span>
+                    <button onclick="handleRejoinHost()" class="hover:text-amber-300 transition underline underline-offset-4">Host Panel</button>
                 </div>
             </div>
         </div>
@@ -296,8 +297,8 @@
         <div id="view-player" class="hidden flex-1 flex flex-col max-w-md w-full mx-auto p-3 pb-24">
             <header class="glass rounded-2xl p-3 pr-14 flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2.5">
-                    <button onclick="confirmLeaveRoom()" class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-sm">
-                        <i class="fa-solid fa-right-from-bracket"></i>
+                    <button onclick="confirmLeaveRoom()" class="px-2.5 h-9 rounded-xl bg-white/10 hover:bg-rose-500/30 border border-white/15 flex items-center gap-1.5 text-xs font-bold text-slate-200 shrink-0 transition" title="退出房間">
+                        <i class="fa-solid fa-right-from-bracket"></i>退出
                     </button>
                     <div>
                         <div class="flex items-center gap-1.5">
@@ -590,6 +591,7 @@
         let hasPlayedTenpaiSound = false;
         let lastSeenDrawnCount = null;
         let lastSeenSealedCount = null;
+        let knownBingoPlayerIds = null;
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
@@ -670,12 +672,6 @@
             const isJoin = tab === 'join';
             document.getElementById('panel-join').classList.toggle('hidden', !isJoin);
             document.getElementById('panel-host').classList.toggle('hidden', isJoin);
-            document.getElementById('tab-join').className = isJoin
-                ? 'py-3.5 rounded-2xl font-bold text-base transition-all bg-gradient-to-r from-amber-400 to-orange-500 text-slate-900 shadow-lg shadow-orange-500/25'
-                : 'py-3.5 rounded-2xl font-bold text-base transition-all glass text-slate-200 hover:bg-white/15';
-            document.getElementById('tab-host').className = !isJoin
-                ? 'py-3.5 rounded-2xl font-bold text-base transition-all bg-gradient-to-r from-amber-400 to-orange-500 text-slate-900 shadow-lg shadow-orange-500/25'
-                : 'py-3.5 rounded-2xl font-bold text-base transition-all glass text-slate-200 hover:bg-white/15';
         };
 
         window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
@@ -924,6 +920,35 @@
             unsubPlayers = onSnapshot(playersCol, (snap) => {
                 playersMap = {};
                 snap.forEach(d => { playersMap[d.id] = d.data(); });
+
+                // 偵測新的賓果連線成功玩家並通知全場
+                if (roomData) {
+                    const sealed = roomData.sealedNumbers || [];
+                    const currentBingoPlayers = [];
+                    Object.values(playersMap).forEach(p => {
+                        try {
+                            const board = JSON.parse(p.board);
+                            const marked = JSON.parse(p.marked);
+                            const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines, sealed);
+                            if (evalRes.isBingo) currentBingoPlayers.push(p);
+                        } catch (e) {}
+                    });
+
+                    if (knownBingoPlayerIds === null) {
+                        knownBingoPlayerIds = new Set(currentBingoPlayers.map(p => p.playerId));
+                    } else {
+                        currentBingoPlayers.forEach(p => {
+                            if (!knownBingoPlayerIds.has(p.playerId)) {
+                                knownBingoPlayerIds.add(p.playerId);
+                                if (currentRole === 'player' && p.playerId !== currentPlayerId) {
+                                    SoundFX.bingo();
+                                }
+                                showToast(`🎉 ${p.nickname} 賓果連線成功！`, 'success');
+                            }
+                        });
+                    }
+                }
+
                 renderHostUI();
                 renderAudienceUI();
                 renderPlayerUI();
@@ -1446,6 +1471,7 @@
             playersMap = {};
             lastSeenDrawnCount = null;
             lastSeenSealedCount = null;
+            knownBingoPlayerIds = null;
             hasPlayedTenpaiSound = false;
             hasCelebrated = false;
             switchView('home');
