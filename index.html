@@ -192,6 +192,8 @@
                                 <select id="host-game-mode" onchange="toggleAutoModeSettings()" class="w-full px-3 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white text-sm font-bold focus:outline-none focus:border-amber-400">
                                     <option value="classic" selected>經典主持控盤（手動按抽號）</option>
                                     <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
+                                    <option value="turn_random">輪流抽號制（超時自動代抽）</option>
+                                    <option value="turn_pick">輪流自選制（開號 / 封印二選一）</option>
                                 </select>
                             </div>
                             <div id="host-auto-options" class="hidden grid grid-cols-2 gap-3">
@@ -402,6 +404,32 @@
                 </div>
                 <div class="w-full h-2 bg-slate-900/70 rounded-full overflow-hidden">
                     <div id="player-auto-progress" class="h-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </div>
+            <!-- 輪流模式專用提示與操作區 -->
+            <div id="player-turn-panel" class="hidden glass rounded-2xl p-3.5 mb-3 border border-amber-400/40 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="player-turn-status" class="font-bold text-amber-300"><i class="fa-solid fa-users mr-1"></i>等待輪流開獎</span>
+                    <span id="player-turn-countdown-text" class="font-black text-white">--</span>
+                </div>
+                <div class="w-full h-2 bg-slate-900/70 rounded-full overflow-hidden">
+                    <div id="player-turn-progress" class="h-full bg-gradient-to-r from-amber-400 to-rose-500 transition-all duration-100" style="width: 0%"></div>
+                </div>
+                <!-- 輪流抽號：輪到自己時顯示超大按鈕 -->
+                <button id="btn-player-turn-draw" onclick="handlePlayerTurnDraw()" class="hidden w-full py-3 rounded-xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white font-black text-base shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-dice"></i> 輪到你了！點擊隨機抽號
+                </button>
+                <!-- 輪流自選：輪到自己時顯示模式切換（開號 / 封印） -->
+                <div id="player-turn-pick-controls" class="hidden space-y-2">
+                    <div class="text-xs font-bold text-emerald-300 text-center">輪到你了！請直接點擊下方盤面 1 格未開出號碼</div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-pick-mode-draw" onclick="setTurnPickAction('draw')" class="py-2 rounded-xl text-xs font-black bg-emerald-500 text-slate-950 transition">
+                            <i class="fa-solid fa-circle-check mr-1"></i>開出此號碼
+                        </button>
+                        <button id="btn-pick-mode-seal" onclick="setTurnPickAction('seal')" class="py-2 rounded-xl text-xs font-black bg-white/10 text-rose-200 border border-rose-400/40 transition">
+                            <i class="fa-solid fa-ban mr-1"></i>永久封印此號
+                        </button>
+                    </div>
                 </div>
             </div>
             <div id="player-alert-banner" class="hidden mb-3 py-2.5 px-4 rounded-2xl text-center font-black text-base shadow-lg"></div>
@@ -672,6 +700,8 @@
         let autoUiTimer = null;
         let autoDrawBusy = false;
         let wakeLockSentinel = null;
+        let turnPickAction = 'draw';
+        let turnActionBusy = false;
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
@@ -758,7 +788,7 @@
 
         window.toggleAutoModeSettings = () => {
             const mode = document.getElementById('host-game-mode').value;
-            document.getElementById('host-auto-options').classList.toggle('hidden', mode !== 'auto');
+            document.getElementById('host-auto-options').classList.toggle('hidden', mode === 'classic');
         };
 
         async function requestWakeLock() {
@@ -820,7 +850,19 @@
             if (autoUiTimer) clearInterval(autoUiTimer);
             autoUiTimer = setInterval(() => {
                 updateAutoCountdownUI();
+                updateTurnCountdownUI();
                 maybeTriggerAutoDraw();
+                if (
+                    roomData &&
+                    currentRole === 'host' &&
+                    roomData.hostUid === currentUser?.uid &&
+                    (roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') &&
+                    roomData.autoRunning &&
+                    roomData.turnDeadline &&
+                    Date.now() >= roomData.turnDeadline
+                ) {
+                    executeTurnAction('draw', null);
+                }
             }, 150);
         }
 
@@ -985,13 +1027,23 @@
             }
 
             const intervalSec = roomData.autoInterval || 10;
+            const isTurnMode = roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick';
             try {
-                await updateDoc(roomRef, {
+                const updates = {
                     autoRunning: true,
                     nextDrawAt: Date.now() + intervalSec * 1000
-                });
+                };
+                if (isTurnMode) {
+                    const order = (roomData.turnOrder && roomData.turnOrder.length > 0)
+                        ? roomData.turnOrder
+                        : Object.keys(playersMap);
+                    updates.turnOrder = order;
+                    updates.turnDeadline = Date.now() + intervalSec * 1000;
+                }
+                await updateDoc(roomRef, updates);
                 await requestWakeLock();
-                showToast(`已開始自動抽號（每 ${intervalSec} 秒一顆）`, 'success');
+                const label = roomData.gameMode === 'auto' ? '自動抽號' : roomData.gameMode === 'turn_random' ? '輪流抽號' : '輪流自選';
+                showToast(`已開始${label}（每回合 ${intervalSec} 秒）`, 'success');
             } catch (e) {
                 showToast('啟動自動抽號失敗', 'error');
             }
@@ -1027,6 +1079,165 @@
                 }
             }
         });
+
+        window.setTurnPickAction = (action) => {
+            turnPickAction = action;
+            const drawBtn = document.getElementById('btn-pick-mode-draw');
+            const sealBtn = document.getElementById('btn-pick-mode-seal');
+            if (!drawBtn || !sealBtn) return;
+            if (action === 'draw') {
+                drawBtn.className = 'py-2 rounded-xl text-xs font-black bg-emerald-500 text-slate-950 transition';
+                sealBtn.className = 'py-2 rounded-xl text-xs font-black bg-white/10 text-rose-200 border border-rose-400/40 transition';
+            } else {
+                drawBtn.className = 'py-2 rounded-xl text-xs font-black bg-white/10 text-emerald-200 border border-emerald-400/40 transition';
+                sealBtn.className = 'py-2 rounded-xl text-xs font-black bg-rose-500 text-white transition';
+            }
+        };
+
+        function getCurrentTurnPlayerId() {
+            if (!roomData) return null;
+            const order = roomData.turnOrder || [];
+            if (order.length === 0) return null;
+            const idx = (roomData.currentTurnIndex || 0) % order.length;
+            return order[idx];
+        }
+
+        function isMyTurn() {
+            if (!roomData || currentRole !== 'player') return false;
+            if (roomData.gameMode !== 'turn_random' && roomData.gameMode !== 'turn_pick') return false;
+            if (!roomData.autoRunning) return false;
+            return getCurrentTurnPlayerId() === currentPlayerId;
+        }
+
+        async function executeTurnAction(action, pickedNumber = null) {
+            if (!roomData || !currentRoomCode || turnActionBusy) return;
+            turnActionBusy = true;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    if (!d.autoRunning) return;
+                    const order = d.turnOrder || [];
+                    if (order.length === 0) return;
+
+                    const pool = d.pool || [];
+                    if (pool.length === 0) {
+                        tx.update(roomRef, { autoRunning: false, turnDeadline: null });
+                        return;
+                    }
+
+                    const nextIdx = ((d.currentTurnIndex || 0) + 1) % order.length;
+                    const intervalSec = d.autoInterval || 10;
+
+                    if (action === 'seal' && pickedNumber !== null) {
+                        const sealed = d.sealedNumbers || [];
+                        if (sealed.includes(pickedNumber)) return;
+                        const newSealed = [pickedNumber, ...sealed];
+                        const newPool = pool.filter(n => n !== pickedNumber);
+                        tx.update(roomRef, {
+                            sealedNumbers: newSealed,
+                            pool: newPool,
+                            currentTurnIndex: nextIdx,
+                            turnDeadline: newPool.length > 0 ? Date.now() + intervalSec * 1000 : null,
+                            autoRunning: newPool.length > 0
+                        });
+                        return;
+                    }
+
+                    let numToDraw = pickedNumber;
+                    if (numToDraw === null || !pool.includes(numToDraw)) {
+                        numToDraw = pool[Math.floor(Math.random() * pool.length)];
+                    }
+                    const newPool = pool.filter(n => n !== numToDraw);
+                    const newHistory = [numToDraw, ...(d.drawnHistory || [])];
+                    tx.update(roomRef, {
+                        pool: newPool,
+                        drawnHistory: newHistory,
+                        lastDrawn: numToDraw,
+                        currentTurnIndex: nextIdx,
+                        turnDeadline: newPool.length > 0 ? Date.now() + intervalSec * 1000 : null,
+                        autoRunning: newPool.length > 0
+                    });
+                });
+                turnPickAction = 'draw';
+                window.setTurnPickAction('draw');
+            } catch (e) {
+                console.error('Turn action error:', e);
+            } finally {
+                turnActionBusy = false;
+            }
+        }
+
+        window.handlePlayerTurnDraw = async () => {
+            if (!isMyTurn()) return showToast('還沒輪到你喔！', 'warn');
+            await executeTurnAction('draw', null);
+        };
+
+        function updateTurnCountdownUI() {
+            if (!roomData) return;
+            const mode = roomData.gameMode;
+            const isTurnMode = mode === 'turn_random' || mode === 'turn_pick';
+            const turnPanel = document.getElementById('player-turn-panel');
+            if (!turnPanel) return;
+
+            if (!isTurnMode || currentRole !== 'player') {
+                turnPanel.classList.add('hidden');
+                return;
+            }
+            turnPanel.classList.remove('hidden');
+
+            const running = !!roomData.autoRunning;
+            const intervalSec = roomData.autoInterval || 10;
+            const deadline = roomData.turnDeadline || 0;
+            const remainingMs = running ? Math.max(0, deadline - Date.now()) : 0;
+            const remainingSec = remainingMs / 1000;
+            const pct = running ? Math.min(100, Math.max(0, (remainingMs / (intervalSec * 1000)) * 100)) : 0;
+
+            const statusEl = document.getElementById('player-turn-status');
+            const textEl = document.getElementById('player-turn-countdown-text');
+            const barEl = document.getElementById('player-turn-progress');
+            const drawBtn = document.getElementById('btn-player-turn-draw');
+            const pickCtrl = document.getElementById('player-turn-pick-controls');
+
+            const curPid = getCurrentTurnPlayerId();
+            const curPlayer = curPid ? playersMap[curPid] : null;
+            const curName = curPlayer ? curPlayer.nickname : '玩家';
+            const mine = isMyTurn();
+
+            if (!running) {
+                statusEl.innerHTML = `<i class="fa-solid fa-pause mr-1"></i>主控者尚未開始／已暫停`;
+                textEl.textContent = '--';
+                barEl.style.width = '0%';
+                drawBtn.classList.add('hidden');
+                pickCtrl.classList.add('hidden');
+                return;
+            }
+
+            if (remainingMs <= 0) {
+                statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i>超時，自動代抽換下一位...`;
+                textEl.textContent = '0.0s';
+                barEl.style.width = '0%';
+            } else {
+                statusEl.innerHTML = mine
+                    ? `<i class="fa-solid fa-star mr-1 text-yellow-300"></i>輪到你了！請快操作`
+                    : `<i class="fa-solid fa-user-clock mr-1"></i>輪到 <b>${curName}</b> ${mode === 'turn_pick' ? '自選中' : '抽號中'}`;
+                textEl.textContent = `${remainingSec.toFixed(1)} 秒`;
+                barEl.style.width = `${pct}%`;
+            }
+
+            if (mine && mode === 'turn_random') {
+                drawBtn.classList.remove('hidden');
+                pickCtrl.classList.add('hidden');
+            } else if (mine && mode === 'turn_pick') {
+                drawBtn.classList.add('hidden');
+                pickCtrl.classList.remove('hidden');
+            } else {
+                drawBtn.classList.add('hidden');
+                pickCtrl.classList.add('hidden');
+            }
+        }
 
         async function bootstrap() {
             try {
@@ -1112,6 +1323,9 @@
                     autoPauseAtWinners: parseInt(document.getElementById('host-auto-pause-winners').value),
                     autoRunning: false,
                     nextDrawAt: null,
+                    turnOrder: [],
+                    currentTurnIndex: 0,
+                    turnDeadline: null,
                     settings: { gridSize, winLines, maxPlayers, markMode, maxNum },
                     pool,
                     drawnHistory: [],
@@ -1219,6 +1433,13 @@
                         bingoAt: evalRes.isBingo ? Date.now() : null,
                         updatedAt: Date.now()
                     });
+                    // 若為輪流模式，將新玩家加入 turnOrder 隊尾
+                    if (rData.gameMode === 'turn_random' || rData.gameMode === 'turn_pick') {
+                        const existingOrder = rData.turnOrder || [];
+                        if (!existingOrder.includes(pid)) {
+                            await updateDoc(roomRef, { turnOrder: [...existingOrder, pid] });
+                        }
+                    }
                 }
 
                 currentRoomCode = code;
@@ -1499,13 +1720,30 @@
 
         window.handleCellClick = async (idx) => {
             if (!roomData || !currentPlayerId || !playersMap[currentPlayerId]) return;
-            if (roomData.settings.markMode === 'auto') return;
 
             const p = playersMap[currentPlayerId];
             const board = JSON.parse(p.board);
             const marked = JSON.parse(p.marked);
             const cellNum = board[idx];
             const sealed = roomData.sealedNumbers || [];
+
+            // 輪流自選制：輪到自己時可直接點選「未開出且未封印」的號碼進行開出或封印
+            if (roomData.gameMode === 'turn_pick' && isMyTurn()) {
+                if (sealed.includes(cellNum)) {
+                    return showToast(`🚫 號碼 ${cellNum} 已經被封印了，請選別格！`, 'error');
+                }
+                if (turnPickAction === 'seal') {
+                    await executeTurnAction('seal', cellNum);
+                    return showToast(`已選擇永久封印號碼 ${cellNum}！`, 'warn');
+                }
+                if (roomData.drawnHistory.includes(cellNum)) {
+                    return showToast(`號碼 ${cellNum} 已經開出囉，請選未開出的號碼！`, 'warn');
+                }
+                await executeTurnAction('draw', cellNum);
+                return showToast(`已選擇開出號碼 ${cellNum}！`, 'success');
+            }
+
+            if (roomData.settings.markMode === 'auto') return;
 
             if (sealed.includes(cellNum)) {
                 return showToast(`🚫 號碼 ${cellNum} 已被永久封印，不能劃記！`, 'error');
@@ -1580,7 +1818,7 @@
 
             const autoCtrl = document.getElementById('host-auto-control');
             if (autoCtrl) {
-                if (roomData.gameMode === 'auto') {
+                if (roomData.gameMode === 'auto' || roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') {
                     autoCtrl.classList.remove('hidden');
                     const running = !!roomData.autoRunning;
                     const badge = document.getElementById('host-auto-status-badge');
