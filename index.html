@@ -1003,8 +1003,8 @@
                     roomData.turnDeadline
                 ) {
                     const isHostTrigger = currentRole === 'host' && roomData.hostUid === currentUser?.uid && Date.now() >= roomData.turnDeadline;
-                    const isPlayerBackup = currentRole === 'player' && isMyTurn() && Date.now() >= roomData.turnDeadline + 1200;
-                    if (isHostTrigger || isPlayerBackup) {
+                    const isAnyPlayerBackup = currentRole === 'player' && Date.now() >= roomData.turnDeadline + 1500;
+                    if (isHostTrigger || isAnyPlayerBackup) {
                         executeTurnAction('draw', null, true);
                     }
                 }
