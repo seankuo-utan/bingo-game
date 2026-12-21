@@ -1210,8 +1210,12 @@
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
             try {
                 await updateDoc(roomRef, { autoPauseAtWinners: threshold });
+                roomData.autoPauseAtWinners = threshold;
                 const msg = threshold === 0 ? '已設為不自動暫停' : `已設為前 ${threshold} 名產生後自動暫停`;
                 showToast(msg, 'info');
+                if (threshold > 0) {
+                    await checkAndTriggerAutoPause('threshold_changed');
+                }
             } catch (e) {}
         };
 
@@ -1874,6 +1878,42 @@
             }
         };
 
+        async function checkAndTriggerAutoPause(reason = '') {
+            if (!roomData || !currentRoomCode || currentRole !== 'host') return;
+            const isAutoOrTurn = roomData.gameMode === 'auto' || roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick';
+            if (!isAutoOrTurn || !roomData.autoRunning) return;
+            const pauseThreshold = roomData.autoPauseAtWinners || 0;
+            if (pauseThreshold <= 0) return;
+
+            const sealed = roomData.sealedNumbers || [];
+            const drawn = roomData.drawnHistory || [];
+            const isAutoMark = roomData.settings?.markMode === 'auto';
+
+            const winnerCount = Object.values(playersMap).filter(p => {
+                try {
+                    const board = JSON.parse(p.board);
+                    let marked = JSON.parse(p.marked);
+                    if (isAutoMark) {
+                        marked = board.map((num, idx) => sealed.includes(num) ? 0 : (drawn.includes(num) ? 1 : marked[idx]));
+                    }
+                    const evalRes = evaluateBoard(board, marked, roomData.settings.gridSize, roomData.settings.winLines, sealed);
+                    return evalRes.isBingo;
+                } catch (e) {
+                    return !!p.isBingo;
+                }
+            }).length;
+
+            if (winnerCount >= pauseThreshold) {
+                const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+                try {
+                    await updateDoc(roomRef, { autoRunning: false, nextDrawAt: null, turnDeadline: null });
+                    await releaseWakeLock();
+                    const label = pauseThreshold === 1 ? '第 1 名' : `前 ${pauseThreshold} 名`;
+                    showToast(`🏆 ${label}得主已誕生，已自動暫停！`, 'warn');
+                } catch (e) {}
+            }
+        }
+
         function subscribeRoom(code) {
             if (unsubRoom) unsubRoom();
             if (unsubPlayers) unsubPlayers();
@@ -1917,6 +1957,9 @@
                 lastSeenSealedCount = newSealedCount;
 
                 roomData = newData;
+                if (currentRole === 'host') {
+                    checkAndTriggerAutoPause('room_update');
+                }
                 renderHostUI();
                 renderAudienceUI();
                 renderPlayerUI();
@@ -1957,22 +2000,9 @@
                         });
                     }
 
-                    // 自動暫停門檻檢查（支援 auto / turn_random / turn_pick，使用 >= 防止多人同時達標錯過門檻）
-                    const pauseThreshold = roomData.autoPauseAtWinners || 0;
-                    const isAutoOrTurn = roomData.gameMode === 'auto' || roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick';
-                    if (
-                        currentRole === 'host' &&
-                        isAutoOrTurn &&
-                        roomData.autoRunning &&
-                        pauseThreshold > 0 &&
-                        currentBingoPlayers.length >= pauseThreshold
-                    ) {
-                        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
-                        updateDoc(roomRef, { autoRunning: false, nextDrawAt: null, turnDeadline: null }).then(() => {
-                            releaseWakeLock();
-                            const label = pauseThreshold === 1 ? '第 1 名' : `前 ${pauseThreshold} 名`;
-                            showToast(`🏆 ${label}得主已誕生，已自動暫停！`, 'warn');
-                        }).catch(() => {});
+                    // 自動暫停門檻檢查（共用函式，支援 auto / turn_random / turn_pick）
+                    if (currentRole === 'host') {
+                        checkAndTriggerAutoPause('players_update');
                     }
                 }
 
