@@ -193,7 +193,7 @@
                                     <option value="classic" selected>經典主持控盤（手動按抽號）</option>
                                     <option value="auto">自動定時抽號制（5 / 10 / 15 秒）</option>
                                     <option value="turn_random">輪流抽號制（超時自動代抽）</option>
-                                    <option value="turn_pick">輪流自選制（開號 / 封印二選一）</option>
+                                    <option value="turn_pick">輪流自選制（開號 / 封印 / 解封 三選一）</option>
                                 </select>
                             </div>
                             <div id="host-auto-options" class="hidden grid grid-cols-2 gap-3">
@@ -899,14 +899,15 @@
                 maybeTriggerAutoDraw();
                 if (
                     roomData &&
-                    currentRole === 'host' &&
-                    roomData.hostUid === currentUser?.uid &&
                     (roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') &&
                     roomData.autoRunning &&
-                    roomData.turnDeadline &&
-                    Date.now() >= roomData.turnDeadline
+                    roomData.turnDeadline
                 ) {
-                    executeTurnAction('draw', null);
+                    const isHostTrigger = currentRole === 'host' && roomData.hostUid === currentUser?.uid && Date.now() >= roomData.turnDeadline;
+                    const isPlayerBackup = currentRole === 'player' && isMyTurn() && Date.now() >= roomData.turnDeadline + 1200;
+                    if (isHostTrigger || isPlayerBackup) {
+                        executeTurnAction('draw', null, true);
+                    }
                 }
             }, 150);
         }
@@ -1116,11 +1117,16 @@
         };
 
         document.addEventListener('visibilitychange', async () => {
-            if (document.visibilityState === 'visible' && currentRole === 'host' && roomData && roomData.gameMode === 'auto') {
-                if (roomData.autoRunning) {
+            if (document.visibilityState === 'visible' && currentRole === 'host' && roomData && roomData.autoRunning) {
+                if (roomData.gameMode === 'auto') {
                     await requestWakeLock();
                     // 喚醒補償：若已超過開獎時間，只補開 1 顆並重設下一輪倒數
                     maybeTriggerAutoDraw();
+                } else if (roomData.gameMode === 'turn_random' || roomData.gameMode === 'turn_pick') {
+                    await requestWakeLock();
+                    if (roomData.turnDeadline && Date.now() >= roomData.turnDeadline) {
+                        executeTurnAction('draw', null, true);
+                    }
                 }
             }
         });
@@ -1252,7 +1258,7 @@
             return getCurrentTurnPlayerId() === currentPlayerId;
         }
 
-        async function executeTurnAction(action, pickedNumber = null) {
+        async function executeTurnAction(action, pickedNumber = null, isTimeout = false) {
             if (!roomData || !currentRoomCode || turnActionBusy) return;
             turnActionBusy = true;
             const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
@@ -1262,6 +1268,7 @@
                     if (!snap.exists()) return;
                     const d = snap.data();
                     if (!d.autoRunning) return;
+                    if (isTimeout && (!d.turnDeadline || Date.now() < d.turnDeadline)) return;
                     const order = d.turnOrder || [];
                     if (order.length === 0) return;
 
