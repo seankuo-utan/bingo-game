@@ -912,6 +912,7 @@
 
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
+        const getSealLimit = (gridSize) => (gridSize === 3 ? 2 : gridSize === 4 ? 4 : 5);
 
         function generateBingoBoard(gridSize) {
             const totalCells = gridSize * gridSize;
@@ -1385,8 +1386,15 @@
                     guideEl.className = 'text-xs font-bold text-emerald-300 text-center';
                     guideEl.textContent = '輸入任意號碼（含盤面外），或直接點擊下方盤面';
                 } else if (action === 'seal') {
-                    guideEl.className = 'text-xs font-bold text-rose-300 text-center';
-                    guideEl.textContent = '輸入任意號碼封印（含盤面外），或直接點下方盤面';
+                    const pSealLen = (roomData?.sealedNumbers || []).length;
+                    const pSealLim = getSealLimit(roomData?.settings?.gridSize || 5);
+                    if (pSealLen >= pSealLim) {
+                        guideEl.className = 'text-xs font-bold text-amber-300 text-center';
+                        guideEl.textContent = `⚠️ 封印已滿 (${pSealLen}/${pSealLim})，請改選「解除封印」或「開出號碼」`;
+                    } else {
+                        guideEl.className = 'text-xs font-bold text-rose-300 text-center';
+                        guideEl.textContent = `輸入任意號碼封印或點盤面（目前 ${pSealLen}/${pSealLim}）`;
+                    }
                 } else {
                     guideEl.className = 'text-xs font-bold text-sky-300 text-center';
                     guideEl.textContent = '點擊下方任一已封印號碼標籤即可解除封印';
@@ -1436,6 +1444,10 @@
                 return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, 'warn');
             }
             const sealed = roomData.sealedNumbers || [];
+            const sealLimit = getSealLimit(roomData.settings.gridSize);
+            if (sealed.length >= sealLimit) {
+                return showToast(`封印已達上限（${sealLimit} 顆），請先「解除封印」或改選開號！`, 'warn');
+            }
             if (sealed.includes(num)) {
                 return showToast(`號碼 ${num} 已經被封印囉！`, 'warn');
             }
@@ -1494,7 +1506,8 @@
 
                     if (action === 'seal' && pickedNumber !== null) {
                         const sealed = d.sealedNumbers || [];
-                        if (sealed.includes(pickedNumber)) return;
+                        const sealLimit = getSealLimit(d.settings?.gridSize || 5);
+                        if (sealed.includes(pickedNumber) || sealed.length >= sealLimit) return;
                         const newSealed = [pickedNumber, ...sealed];
                         const newPool = pool.filter(n => n !== pickedNumber);
                         tx.update(roomRef, {
@@ -2259,6 +2272,10 @@
                 return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, "warn");
             }
             const sealed = roomData.sealedNumbers || [];
+            const sealLimit = getSealLimit(roomData.settings.gridSize);
+            if (sealed.length >= sealLimit) {
+                return showToast(`封印已達上限（${sealLimit} 顆），請先解除舊的封印再新增！`, "warn");
+            }
             if (sealed.includes(num)) {
                 return showToast(`號碼 ${num} 已經被封印囉！`, "warn");
             }
@@ -2384,6 +2401,10 @@
                     return showToast(`🚫 號碼 ${cellNum} 已經被封印了，請選別格！`, 'error');
                 }
                 if (turnPickAction === 'seal') {
+                    const sealLimit = getSealLimit(roomData.settings.gridSize);
+                    if (sealed.length >= sealLimit) {
+                        return showToast(`封印已達上限（${sealLimit} 顆），請先「解除封印」或改選開號！`, 'warn');
+                    }
                     await executeTurnAction('seal', cellNum);
                     return showToast(`已選擇永久封印號碼 ${cellNum}！`, 'warn');
                 }
@@ -2505,7 +2526,8 @@
                     hostSealedEl.classList.add('hidden');
                 } else {
                     hostSealedEl.classList.remove('hidden');
-                    hostSealedEl.innerHTML = `<span class="text-xs font-bold text-rose-400 mr-1">已封印：</span>` + sealed.map(n =>
+                    const hSealLimit = getSealLimit(roomData.settings.gridSize);
+                    hostSealedEl.innerHTML = `<span class="text-xs font-bold text-rose-400 mr-1">已封印 (${sealed.length}/${hSealLimit})：</span>` + sealed.map(n =>
                         `<button onclick="handleUnsealNumber(${n})" title="點擊解除封印" class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/60 text-rose-200 text-xs font-black flex items-center gap-1 hover:bg-rose-500/40 transition"><i class="fa-solid fa-ban text-[10px]"></i>${n}</button>`
                     ).join('');
                 }
