@@ -362,6 +362,15 @@
                             <i class="fa-solid fa-dice"></i> 隨機抽號開獎
                         </button>
                         <div class="text-xs text-slate-300 mt-2" id="host-remaining-text">剩餘號碼：-- 顆</div>
+                        <div id="host-forced-picker-banner" class="hidden w-full mt-3 p-3 rounded-2xl bg-amber-500/20 border border-amber-400/60 flex items-center justify-between gap-2 text-left">
+                            <div class="text-xs font-bold text-amber-200 truncate">
+                                <i class="fa-solid fa-bullseye mr-1 text-amber-300 animate-pulse"></i>
+                                已指定 <span id="host-forced-picker-name" class="text-white font-black">--</span> 選號中
+                            </div>
+                            <button onclick="handleCancelForcedPicker()" class="px-2.5 py-1 rounded-lg bg-rose-500/80 hover:bg-rose-500 text-white text-xs font-black shrink-0 transition">
+                                取消指定
+                            </button>
+                        </div>
                         <div class="w-full mt-5 pt-4 border-t border-white/10 space-y-2.5">
                             <div class="flex gap-2">
                                 <input id="host-manual-num" type="number" min="1" placeholder="手動輸入號碼..."
@@ -694,6 +703,9 @@
                 </button>
             </div>
             <div id="detail-player-board" class="grid gap-1.5 bg-slate-900/50 p-2.5 rounded-2xl"></div>
+            <button id="btn-force-pick-player" onclick="handleForcePickFromDetail()" class="w-full mt-3 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-bullseye"></i> 暫停並指定此玩家選號
+            </button>
         </div>
     </div>
 
@@ -721,6 +733,33 @@
                 </button>
             </div>
             <button onclick="dismissYourTurnModal()" class="text-xs text-slate-400 hover:text-white underline underline-offset-4">先關閉視窗看盤面</button>
+        </div>
+    </div>
+
+    <!-- Modal: 主持人指定選號浮層（全模式適用） -->
+    <div id="modal-forced-pick" class="hidden fixed inset-0 z-[85] bg-black/70 backdrop-blur-sm flex items-center justify-center p-5">
+        <div class="glass-strong rounded-3xl p-6 max-w-xs w-full text-center border-2 border-amber-400 shadow-2xl shadow-amber-500/35 animate-pop space-y-4">
+            <div class="inline-flex items-center justify-center w-16 h-16 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 text-3xl shadow-lg animate-bounce">🎯</div>
+            <div>
+                <h3 class="text-2xl font-black text-amber-300">主持人指定你選號！</h3>
+                <p id="modal-forced-pick-hint" class="text-xs font-bold text-slate-200 mt-1">請輸入未開出的號碼，或隨機抽號</p>
+            </div>
+            <div class="space-y-2.5">
+                <input id="modal-forced-pick-input" type="number" min="1" placeholder="輸入 1 ～ 上限的未開出號碼"
+                    class="w-full px-4 py-3 rounded-2xl bg-slate-900/80 border border-amber-400/60 text-center text-xl font-black text-amber-300 placeholder:text-slate-500 placeholder:text-sm focus:outline-none focus:border-amber-300">
+                <button onclick="handleForcedPickSubmit()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 hover:brightness-110 text-white font-black text-base shadow-lg shadow-orange-500/40 active:scale-95 transition">
+                    確認開出此號碼
+                </button>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                    <div class="flex-1 h-px bg-white/10"></div>
+                    <span>或</span>
+                    <div class="flex-1 h-px bg-white/10"></div>
+                </div>
+                <button onclick="handleForcedPickRandom()" class="w-full py-3 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/20 text-white font-black text-base active:scale-95 transition flex items-center justify-center gap-2">
+                    🎲 隨機抽號開獎
+                </button>
+            </div>
+            <button onclick="dismissForcedPickModal()" class="text-xs text-slate-400 hover:text-white underline underline-offset-4">先關閉視窗看盤面</button>
         </div>
     </div>
 
@@ -940,6 +979,9 @@
         let dismissedTurnKey = null;
         let lastSeenRound = null;
         let lastAutoRunning = null;
+        let currentDetailPlayerId = null;
+        let lastNotifiedForcedKey = null;
+        let dismissedForcedKey = null;
         let titleBlinkTimer = null;
         const ORIGINAL_DOC_TITLE = document.title;
 
@@ -1905,6 +1947,8 @@
                     sealedNumbers: [],
                     lastDrawn: null,
                     round: nextRound,
+                    forcedPickerId: null,
+                    forcedPickerAt: null,
                     settings: { gridSize, winLines, maxPlayers, markMode, maxNum, winRule }
                 });
 
@@ -2490,6 +2534,17 @@
             const cellNum = board[idx];
             const sealed = roomData.sealedNumbers || [];
 
+            // 主持人指定選號（全模式適用）：直接點自己盤面未開出且未封印的格子即可開獎
+            if (roomData.forcedPickerId === currentPlayerId) {
+                if (sealed.includes(cellNum)) {
+                    return showToast(`🚫 號碼 ${cellNum} 已經被封印了，請選別格！`, 'error');
+                }
+                if (roomData.drawnHistory.includes(cellNum)) {
+                    return showToast(`號碼 ${cellNum} 已經開出囉，請選未開出的號碼！`, 'warn');
+                }
+                return await commitForcedPickDraw(cellNum);
+            }
+
             // 輪流自訂號碼制：輪到自己時可直接點選盤面上未開出且未封印的格子
             if (roomData.gameMode === 'turn_random' && isMyTurn()) {
                 if (sealed.includes(cellNum)) {
@@ -2564,6 +2619,165 @@
             } catch (e) { console.error("Update progress error", e); }
         }
 
+        window.handleForcePickFromDetail = async () => {
+            if (!currentDetailPlayerId) return;
+            await window.handleForcePickPlayer(currentDetailPlayerId);
+            closeModal('modal-player-detail');
+        };
+
+        window.handleForcePickPlayer = async (pid) => {
+            if (!roomData || !currentRoomCode || currentRole !== 'host') return;
+            if ((roomData.pool || []).length === 0) {
+                return showToast('所有號碼都已經抽完囉！', 'warn');
+            }
+            const target = playersMap[pid];
+            const targetName = target ? target.nickname : '玩家';
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, {
+                    autoRunning: false,
+                    nextDrawAt: null,
+                    turnDeadline: null,
+                    forcedPickerId: pid,
+                    forcedPickerAt: Date.now()
+                });
+                await releaseWakeLock();
+                showToast(`🎯 已暫停遊戲，並指定 ${targetName} 選號！`, 'success');
+            } catch (e) {
+                console.error(e);
+                showToast('指定玩家選號失敗', 'error');
+            }
+        };
+
+        window.handleCancelForcedPicker = async () => {
+            if (!roomData || !currentRoomCode || currentRole !== 'host') return;
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                await updateDoc(roomRef, { forcedPickerId: null, forcedPickerAt: null });
+                showToast('已取消指定玩家選號', 'info');
+            } catch (e) {}
+        };
+
+        window.dismissForcedPickModal = () => {
+            if (roomData) {
+                dismissedForcedKey = `${roomData.forcedPickerId || ''}_${roomData.forcedPickerAt || 0}`;
+            }
+            const m = document.getElementById('modal-forced-pick');
+            if (m) m.classList.add('hidden');
+        };
+
+        async function commitForcedPickDraw(pickedNumber = null) {
+            if (!roomData || !currentRoomCode || !currentPlayerId) return;
+            if (roomData.forcedPickerId !== currentPlayerId) {
+                return showToast('目前沒有輪到你被指定選號喔！', 'warn');
+            }
+            const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+            try {
+                let drawnNum = null;
+                await runTransaction(db, async (tx) => {
+                    const snap = await tx.get(roomRef);
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    if (d.forcedPickerId !== currentPlayerId) return;
+                    const pool = d.pool || [];
+                    if (pool.length === 0) {
+                        tx.update(roomRef, { forcedPickerId: null, forcedPickerAt: null });
+                        return;
+                    }
+                    let numToDraw = pickedNumber;
+                    if (numToDraw === null || !pool.includes(numToDraw)) {
+                        numToDraw = pool[Math.floor(Math.random() * pool.length)];
+                    }
+                    drawnNum = numToDraw;
+                    const newPool = pool.filter(n => n !== numToDraw);
+                    const newHistory = [numToDraw, ...(d.drawnHistory || [])];
+                    tx.update(roomRef, {
+                        pool: newPool,
+                        drawnHistory: newHistory,
+                        lastDrawn: numToDraw,
+                        forcedPickerId: null,
+                        forcedPickerAt: null,
+                        autoRunning: false,
+                        nextDrawAt: null,
+                        turnDeadline: null
+                    });
+                });
+                const m = document.getElementById('modal-forced-pick');
+                if (m) m.classList.add('hidden');
+                if (drawnNum !== null) {
+                    showToast(`🎯 已開出你指定的號碼 ${drawnNum}！`, 'success');
+                }
+            } catch (e) {
+                console.error('Forced pick draw error:', e);
+                showToast('開號失敗，請再試一次', 'error');
+            }
+        }
+
+        window.handleForcedPickSubmit = async () => {
+            const input = document.getElementById('modal-forced-pick-input');
+            const num = parseInt(input?.value);
+            if (!roomData) return;
+            if (isNaN(num) || num < 1 || num > roomData.settings.maxNum) {
+                return showToast(`請輸入 1 ～ ${roomData.settings.maxNum} 之間的數字`, 'warn');
+            }
+            if ((roomData.sealedNumbers || []).includes(num)) {
+                return showToast(`🚫 號碼 ${num} 已被永久封印，無法開出！`, 'error');
+            }
+            if ((roomData.drawnHistory || []).includes(num)) {
+                return showToast(`號碼 ${num} 已經開出囉！`, 'warn');
+            }
+            if (input) input.value = '';
+            await commitForcedPickDraw(num);
+        };
+
+        window.handleForcedPickRandom = async () => {
+            await commitForcedPickDraw(null);
+        };
+
+        function updateForcedPickerUI() {
+            if (!roomData) return;
+            const forcedId = roomData.forcedPickerId || null;
+            const forcedAt = roomData.forcedPickerAt || 0;
+            const forcedKey = `${forcedId}_${forcedAt}`;
+
+            // Host banner
+            const hostBanner = document.getElementById('host-forced-picker-banner');
+            const hostName = document.getElementById('host-forced-picker-name');
+            if (hostBanner && hostName) {
+                if (forcedId && currentRole === 'host') {
+                    hostBanner.classList.remove('hidden');
+                    hostName.textContent = playersMap[forcedId]?.nickname || '玩家';
+                } else {
+                    hostBanner.classList.add('hidden');
+                }
+            }
+
+            // Player modal & screen glow
+            const forcedModal = document.getElementById('modal-forced-pick');
+            const hintEl = document.getElementById('modal-forced-pick-hint');
+            const isForcedMe = currentRole === 'player' && forcedId === currentPlayerId;
+            const sg = document.getElementById('your-turn-screen-glow');
+
+            if (isForcedMe) {
+                if (lastNotifiedForcedKey !== forcedKey) {
+                    lastNotifiedForcedKey = forcedKey;
+                    SoundFX.yourTurn();
+                    if (navigator.vibrate) navigator.vibrate([220, 100, 220]);
+                    showToast('🎯 主持人指定你選下一顆號碼！', 'warn');
+                }
+                if (sg) sg.classList.remove('hidden');
+                if (hintEl) hintEl.textContent = `請輸入 1 ～ ${roomData.settings.maxNum} 未開出號碼（也可直接點盤面）`;
+                if (forcedModal && dismissedForcedKey !== forcedKey) {
+                    forcedModal.classList.remove('hidden');
+                } else if (forcedModal) {
+                    forcedModal.classList.add('hidden');
+                }
+            } else {
+                if (forcedModal) forcedModal.classList.add('hidden');
+                if (sg && !isMyTurn()) sg.classList.add('hidden');
+            }
+        }
+
         function renderHostUI() {
             if (!roomData) return;
             document.getElementById('host-room-code').textContent = roomData.roomCode;
@@ -2604,6 +2818,7 @@
                 }
             }
             document.getElementById('host-current-ball').textContent = roomData.lastDrawn ?? '--';
+            updateForcedPickerUI();
 
             const autoCtrl = document.getElementById('host-auto-control');
             if (autoCtrl) {
@@ -2724,6 +2939,7 @@
         window.openPlayerDetail = (pid) => {
             const p = playersMap[pid];
             if (!p || !roomData) return;
+            currentDetailPlayerId = pid;
             const board = JSON.parse(p.board);
             const marked = JSON.parse(p.marked);
             const g = roomData.settings.gridSize;
@@ -2768,6 +2984,7 @@
             document.getElementById('player-lines-count').textContent = evalRes.completedLines;
             document.getElementById('player-target-lines').textContent = roomData.settings.winLines;
             document.getElementById('player-last-ball').textContent = roomData.lastDrawn ?? '--';
+            updateForcedPickerUI();
 
             const banner = document.getElementById('player-status-banner');
             if (!roomData.lastDrawn) {
@@ -2944,6 +3161,9 @@
             lastAutoRunning = null;
             lastNotifiedTurnKey = null;
             dismissedTurnKey = null;
+            lastNotifiedForcedKey = null;
+            dismissedForcedKey = null;
+            currentDetailPlayerId = null;
             turnPickAction = 'draw';
             knownBingoPlayerIds = null;
             hasPlayedTenpaiSound = false;
