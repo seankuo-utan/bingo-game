@@ -988,6 +988,14 @@
         const generateId = () => Math.random().toString(36).substring(2, 10) + Date.now().toString(36);
         const generateRoomCode = () => Math.floor(1000 + Math.random() * 9000).toString();
         const getSealLimit = (gridSize) => (gridSize === 3 ? 2 : gridSize === 4 ? 4 : 5);
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
 
         function generateBingoBoard(gridSize) {
             const totalCells = gridSize * gridSize;
@@ -1344,10 +1352,11 @@
                     nextDrawAt: Date.now() + intervalSec * 1000
                 };
                 if (isTurnMode) {
-                    const order = (roomData.turnOrder && roomData.turnOrder.length > 0)
+                    const baseOrder = (roomData.turnOrder && roomData.turnOrder.length > 0)
                         ? roomData.turnOrder
                         : Object.keys(playersMap);
-                    updates.turnOrder = order;
+                    const isFreshRound = (roomData.drawnHistory || []).length === 0 && (roomData.currentTurnIndex || 0) === 0;
+                    updates.turnOrder = isFreshRound ? shuffleArray(baseOrder) : baseOrder;
                     updates.turnDeadline = Date.now() + intervalSec * 1000;
                 }
                 await updateDoc(roomRef, updates);
@@ -1930,7 +1939,7 @@
             try {
                 await releaseWakeLock();
                 const currentPlayers = Object.values(playersMap);
-                const newTurnOrder = currentPlayers.map(p => p.playerId);
+                const newTurnOrder = shuffleArray(currentPlayers.map(p => p.playerId));
 
                 const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
                 await updateDoc(roomRef, {
